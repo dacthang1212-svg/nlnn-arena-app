@@ -25,7 +25,7 @@ export type AppScreenState =
   | 'paused'
   | 'gameover';
 
-export type StudyCategory = 'mcq' | 'signs' | 'communication' | 'scramble';
+export type StudyCategory = 'mcq' | 'signs' | 'communication' | 'scramble' | 'grammar';
 
 export interface McqQuestion {
   id: string;
@@ -76,6 +76,7 @@ export interface SignMatchItem {
   meaningEn: string;
   spokenSentence: string;
   explanationVi: string;
+  imageUrl?: string;
   isCustom?: boolean;
 }
 

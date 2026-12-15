@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Check, CheckCircle2, Volume2 } from 'lucide-react';
+import { ArrowRight, Check, CheckCircle2, Volume2, ZoomIn } from 'lucide-react';
 import {
   AttemptRecord,
   COGNITIVE_LABELS,
@@ -16,7 +16,7 @@ import {
 } from '../../game/engine';
 import { playClickSfx, playCorrectSfx, playWrongSfx, speakEnglish, stopSpeech } from '../../game/sound';
 import { GameHud } from '../GameHud';
-import { SignBoardCard } from '../SignBoardCard';
+import { SignBoardCard, SignImageLightbox } from '../SignBoardCard';
 
 interface FastMatchGameProps {
   subMode: MatchSubMode;
@@ -123,6 +123,7 @@ export const FastMatchGame: React.FC<FastMatchGameProps> = ({
   const [attempts, setAttempts] = useState<AttemptRecord[]>([]);
   const [lastSpoken, setLastSpoken] = useState<string>('');
   const [penaltyToast, setPenaltyToast] = useState<string | null>(null);
+  const [zoomedSign, setZoomedSign] = useState<SignMatchItem | null>(null);
   const [boardCompleted, setBoardCompleted] = useState(false);
 
   const startedAtRef = useRef<number>(Date.now());
@@ -442,20 +443,35 @@ export const FastMatchGame: React.FC<FastMatchGameProps> = ({
                         selected={isSelected}
                         matched={isMatched}
                         error={isError}
+                        compact
+                        zoomable={false}
+                        reserveRightSpace
                       />
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => speakEnglish(signAudioText, false, true)}
-                      aria-label={`Nghe phát âm biển báo ${idx + 1}: ${pair.signItem.signHeadline}`}
-                      className={`absolute top-1/2 -translate-y-1/2 right-3 w-8 h-8 rounded-lg flex items-center justify-center shadow-xs cursor-pointer transition-colors ${
-                        isMatched
-                          ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                          : 'bg-white/95 hover:bg-blue-50 text-blue-700 border border-slate-200'
-                      }`}
-                    >
-                      <Volume2 className="w-4 h-4" />
-                    </button>
+                    <div className="absolute top-1/2 -translate-y-1/2 right-2.5 flex flex-col gap-1.5">
+                      {pair.signItem.imageUrl && (
+                        <button
+                          type="button"
+                          onClick={() => setZoomedSign(pair.signItem ?? null)}
+                          aria-label={`Phóng to biển báo ${idx + 1}: ${pair.signItem.signHeadline}`}
+                          className="w-8 h-8 rounded-lg flex items-center justify-center shadow-xs cursor-pointer transition-colors bg-white/95 hover:bg-slate-100 text-slate-700 border border-slate-200"
+                        >
+                          <ZoomIn className="w-4 h-4" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => speakEnglish(signAudioText, false, true)}
+                        aria-label={`Nghe phát âm biển báo ${idx + 1}: ${pair.signItem.signHeadline}`}
+                        className={`w-8 h-8 rounded-lg flex items-center justify-center shadow-xs cursor-pointer transition-colors ${
+                          isMatched
+                            ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                            : 'bg-white/95 hover:bg-blue-50 text-blue-700 border border-slate-200'
+                        }`}
+                      >
+                        <Volume2 className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
                 );
               }
@@ -559,6 +575,10 @@ export const FastMatchGame: React.FC<FastMatchGameProps> = ({
           </div>
         </section>
       </main>
+
+      {zoomedSign && (
+        <SignImageLightbox item={zoomedSign} onClose={() => setZoomedSign(null)} />
+      )}
     </div>
   );
 };

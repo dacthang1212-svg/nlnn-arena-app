@@ -24,6 +24,7 @@ export const A2_PDF_SIGN_ITEMS: SignMatchItem[] = [
     signSubtext: 'DO NOT GO INTO THE WATER',
     meaningEn: 'You should not swim here.',
     spokenSentence: 'Danger! Do not go into the water. You should not swim here.',
+    imageUrl: '/assets/signs/a2-pdf-sign-1-1.png',
     explanationVi: 'Biển báo nguy hiểm "DO NOT GO INTO THE WATER" cảnh báo không được xuống nước/bơi ở đây (Đề 1 · 1-E).',
   },
   {
@@ -36,6 +37,7 @@ export const A2_PDF_SIGN_ITEMS: SignMatchItem[] = [
     signSubtext: 'DANGEROUS CROSSROADS',
     meaningEn: 'You must not drive fast here.',
     spokenSentence: 'Slow! Dangerous crossroads. You must not drive fast here.',
+    imageUrl: '/assets/signs/a2-pdf-sign-1-2.png',
     explanationVi: 'Biển cảnh báo đi chậm tại ngã tư nguy hiểm tương ứng với không được lái xe nhanh (Đề 1 · 2-A).',
   },
   {
@@ -48,6 +50,7 @@ export const A2_PDF_SIGN_ITEMS: SignMatchItem[] = [
     signSubtext: 'NOW OPEN IN THE AFTERNOON',
     meaningEn: 'You can play football here after lessons.',
     spokenSentence: 'School sports club, now open in the afternoon. You can play football here after lessons.',
+    imageUrl: '/assets/signs/a2-pdf-sign-1-3.png',
     explanationVi: 'Câu lạc bộ thể thao trường học mở cửa buổi chiều -> có thể chơi bóng đá sau giờ học (Đề 1 · 3-B).',
   },
   {
@@ -60,6 +63,7 @@ export const A2_PDF_SIGN_ITEMS: SignMatchItem[] = [
     signSubtext: 'SALE MUST END THIS AFTERNOON',
     meaningEn: 'It is cheaper to buy things today than tomorrow.',
     spokenSentence: 'Half price football shirts, sale must end this afternoon. It is cheaper to buy things today than tomorrow.',
+    imageUrl: '/assets/signs/a2-pdf-sign-1-4.png',
     explanationVi: 'Đợt giảm giá một nửa kết thúc ngay chiều nay -> mua hôm nay rẻ hơn ngày mai (Đề 1 · 4-C).',
   },
   {
@@ -72,6 +76,7 @@ export const A2_PDF_SIGN_ITEMS: SignMatchItem[] = [
     signSubtext: 'UNTIL WEEKEND',
     meaningEn: 'You can drive here next week.',
     spokenSentence: 'Road closed until weekend. You can drive here next week.',
+    imageUrl: '/assets/signs/a2-pdf-sign-1-5.png',
     explanationVi: 'Đường chỉ đóng cho đến cuối tuần ("until weekend") -> tuần sau có thể lái xe qua lại (Đề 1 · 5-D).',
   },
 
@@ -86,6 +91,7 @@ export const A2_PDF_SIGN_ITEMS: SignMatchItem[] = [
     signSubtext: 'Under 18s only',
     meaningEn: 'This is not for adults.',
     spokenSentence: 'Youth club, under eighteens only. This is not for adults.',
+    imageUrl: '/assets/signs/a2-pdf-sign-2-1.png',
     explanationVi: 'Chỉ dành cho người dưới 18 tuổi ("Under 18s only") -> không dành cho người lớn (Đề 2 · 1-E).',
   },
   {
@@ -98,6 +104,7 @@ export const A2_PDF_SIGN_ITEMS: SignMatchItem[] = [
     signSubtext: 'CLOSED TO TRAFFIC',
     meaningEn: 'You can’t drive this way.',
     spokenSentence: "City centre closed to traffic. You can't drive this way.",
+    imageUrl: '/assets/signs/a2-pdf-sign-2-2.png',
     explanationVi: 'Trung tâm thành phố cấm phương tiện giao thông -> không thể lái xe theo hướng này (Đề 2 · 2-C).',
   },
   {
@@ -110,6 +117,7 @@ export const A2_PDF_SIGN_ITEMS: SignMatchItem[] = [
     signSubtext: 'Open 24 hours',
     meaningEn: 'We can help you day and night.',
     spokenSentence: 'Tourist information, open twenty-four hours. We can help you day and night.',
+    imageUrl: '/assets/signs/a2-pdf-sign-2-3.png',
     explanationVi: 'Mở cửa 24 giờ mỗi ngày đồng nghĩa với phục vụ cả ngày lẫn đêm (Đề 2 · 3-D).',
   },
   {
@@ -122,6 +130,7 @@ export const A2_PDF_SIGN_ITEMS: SignMatchItem[] = [
     signSubtext: 'with 9-course meals',
     meaningEn: 'You can have dinner here.',
     spokenSentence: 'Half-price drinks with meals. You can have dinner here.',
+    imageUrl: '/assets/signs/a2-pdf-sign-2-4.png',
     explanationVi: 'Thông báo giảm nửa giá đồ uống khi dùng bữa -> nơi này có phục vụ ăn tối (Đề 2 · 4-B).',
   },
   {
@@ -134,6 +143,7 @@ export const A2_PDF_SIGN_ITEMS: SignMatchItem[] = [
     signSubtext: 'Fly away to the sun',
     meaningEn: 'Come here to book a holiday.',
     spokenSentence: 'Turner Travel, fly away to the sun. Come here to book a holiday.',
+    imageUrl: '/assets/signs/a2-pdf-sign-2-5.png',
     explanationVi: 'Công ty du lịch Turner Travel với khẩu hiệu bay tới miền nắng -> nơi đặt kỳ nghỉ (Đề 2 · 5-A).',
   },
 
@@ -148,6 +158,7 @@ export const A2_PDF_SIGN_ITEMS: SignMatchItem[] = [
     signSubtext: 'Road Closed',
     meaningEn: 'You can’t drive this way. (Đề 3)',
     spokenSentence: "Police notice, road closed. You can't drive this way.",
+    imageUrl: '/assets/signs/a2-pdf-sign-3-1.png',
     explanationVi: 'Thông báo của cảnh sát đường đang đóng -> không thể lái xe đi hướng này (Đề 3 · 1-E).',
   },
   {
@@ -160,6 +171,7 @@ export const A2_PDF_SIGN_ITEMS: SignMatchItem[] = [
     signSubtext: 'Under 12s FREE',
     meaningEn: 'Children do not have to pay.',
     spokenSentence: 'Adults two pounds fifty, under twelves free. Children do not have to pay.',
+    imageUrl: '/assets/signs/a2-pdf-sign-3-2.png',
     explanationVi: 'Trẻ em dưới 12 tuổi được miễn phí ("FREE") -> trẻ em không phải trả tiền (Đề 3 · 2-A).',
   },
   {
@@ -172,6 +184,7 @@ export const A2_PDF_SIGN_ITEMS: SignMatchItem[] = [
     signSubtext: '(except Mondays)',
     meaningEn: 'You can shop here six days a week.',
     spokenSentence: 'Open daily ten to six except Mondays. You can shop here six days a week.',
+    imageUrl: '/assets/signs/a2-pdf-sign-3-3.png',
     explanationVi: 'Mở cửa hằng ngày trừ thứ Hai -> mua sắm được 6 ngày mỗi tuần (Đề 3 · 3-D).',
   },
   {
@@ -184,6 +197,7 @@ export const A2_PDF_SIGN_ITEMS: SignMatchItem[] = [
     signSubtext: 'Low ceiling warning',
     meaningEn: 'Be careful when you stand up.',
     spokenSentence: 'Mind your head. Be careful when you stand up.',
+    imageUrl: '/assets/signs/a2-pdf-sign-3-4.png',
     explanationVi: '"Mind your head" cảnh báo coi chừng đụng đầu -> cẩn thận khi đứng dậy (Đề 3 · 4-C).',
   },
   {
@@ -196,6 +210,7 @@ export const A2_PDF_SIGN_ITEMS: SignMatchItem[] = [
     signSubtext: 'while you wait',
     meaningEn: 'We work quickly.',
     spokenSentence: 'Shoes are repaired while you wait. We work quickly.',
+    imageUrl: '/assets/signs/a2-pdf-sign-3-5.png',
     explanationVi: 'Sửa giày ngay trong lúc khách đứng chờ ("while you wait") cho thấy làm việc rất nhanh (Đề 3 · 5-B).',
   },
 
@@ -210,6 +225,7 @@ export const A2_PDF_SIGN_ITEMS: SignMatchItem[] = [
     signSubtext: 'BECAUSE OF VERY HIGH WINDS',
     meaningEn: 'You cannot travel by railway until tomorrow.',
     spokenSentence: 'No trains today because of very high winds. You cannot travel by railway until tomorrow.',
+    imageUrl: '/assets/signs/a2-pdf-sign-4-1.png',
     explanationVi: 'Hôm nay không có chuyến tàu nào do gió rất lớn -> phải đợi tới ngày mai mới đi tàu được (Đề 4 · 1-D).',
   },
   {
@@ -222,6 +238,7 @@ export const A2_PDF_SIGN_ITEMS: SignMatchItem[] = [
     signSubtext: 'WITH A FAMILY RAILCARD',
     meaningEn: 'Children and parents travel for less with this.',
     spokenSentence: 'Get cheaper tickets with a family railcard. Children and parents travel for less with this.',
+    imageUrl: '/assets/signs/a2-pdf-sign-4-2.png',
     explanationVi: 'Thẻ tàu gia đình ("Family Railcard") giúp cha mẹ và con cái mua vé rẻ hơn (Đề 4 · 2-C).',
   },
   {
@@ -234,6 +251,7 @@ export const A2_PDF_SIGN_ITEMS: SignMatchItem[] = [
     signSubtext: 'WITHOUT A TICKET',
     meaningEn: 'You must pay before you travel on this.',
     spokenSentence: 'Do not get on the train without a ticket. You must pay before you travel on this.',
+    imageUrl: '/assets/signs/a2-pdf-sign-4-3.png',
     explanationVi: 'Không lên tàu khi chưa có vé -> phải trả tiền mua vé trước khi lên tàu (Đề 4 · 3-E).',
   },
   {
@@ -246,6 +264,7 @@ export const A2_PDF_SIGN_ITEMS: SignMatchItem[] = [
     signSubtext: 'Entrance free for children',
     meaningEn: 'Only adults pay to go in here.',
     spokenSentence: 'Museum of Travel and Transport, entrance free for children. Only adults pay to go in here.',
+    imageUrl: '/assets/signs/a2-pdf-sign-4-4.png',
     explanationVi: 'Trẻ em vào bảo tàng miễn phí -> chỉ có người lớn mới phải trả tiền vé vào cửa (Đề 4 · 4-A).',
   },
   {
@@ -258,6 +277,7 @@ export const A2_PDF_SIGN_ITEMS: SignMatchItem[] = [
     signSubtext: 'DELAYED BECAUSE OF FOG',
     meaningEn: 'This is late because of bad weather.',
     spokenSentence: 'Eight thirty London train delayed because of fog. This is late because of bad weather.',
+    imageUrl: '/assets/signs/a2-pdf-sign-4-5.png',
     explanationVi: 'Chuyến tàu đi London bị trễ ("delayed") vì sương mù ("fog" = thời tiết xấu) (Đề 4 · 5-B).',
   },
 
@@ -272,6 +292,7 @@ export const A2_PDF_SIGN_ITEMS: SignMatchItem[] = [
     signSubtext: 'Turn your mobile phone off',
     meaningEn: 'You can’t call your friends from here.',
     spokenSentence: "City Hospital, turn your mobile phone off. You can't call your friends from here.",
+    imageUrl: '/assets/signs/a2-pdf-sign-5-1.png',
     explanationVi: 'Bệnh viện yêu cầu tắt điện thoại di động -> không thể gọi cho bạn bè từ đây (Đề 5 · 1-D).',
   },
   {
@@ -284,6 +305,7 @@ export const A2_PDF_SIGN_ITEMS: SignMatchItem[] = [
     signSubtext: 'No horses, bicycles or cars',
     meaningEn: 'Don’t drive or ride here.',
     spokenSentence: "Public footpath, no horses, bicycles or cars. Don't drive or ride here.",
+    imageUrl: '/assets/signs/a2-pdf-sign-5-2.png',
     explanationVi: 'Đường đi bộ công cộng cấm ngựa, xe đạp và ô tô -> không lái xe hay cưỡi ngựa/đạp xe ở đây (Đề 5 · 2-E).',
   },
   {
@@ -296,6 +318,7 @@ export const A2_PDF_SIGN_ITEMS: SignMatchItem[] = [
     signSubtext: 'for 7 to 16 passengers',
     meaningEn: 'Groups of over 8 people can travel in these.',
     spokenSentence: 'Cars and minibuses to rent for seven to sixteen passengers. Groups of over eight people can travel in these.',
+    imageUrl: '/assets/signs/a2-pdf-sign-5-3.png',
     explanationVi: 'Xe chở từ 7 đến 16 hành khách phù hợp cho nhóm trên 8 người đi chung (Đề 5 · 3-A).',
   },
   {
@@ -308,6 +331,7 @@ export const A2_PDF_SIGN_ITEMS: SignMatchItem[] = [
     signSubtext: 'All toys half price',
     meaningEn: 'Things for children cost less at the moment.',
     spokenSentence: 'Sale today, all toys half price. Things for children cost less at the moment.',
+    imageUrl: '/assets/signs/a2-pdf-sign-5-4.png',
     explanationVi: 'Đồ chơi ("toys" = đồ cho trẻ em) đang giảm nửa giá hôm nay (Đề 5 · 4-B).',
   },
   {
@@ -320,6 +344,7 @@ export const A2_PDF_SIGN_ITEMS: SignMatchItem[] = [
     signSubtext: 'Phone cards, batteries and mobile phone repairs at lowest prices',
     meaningEn: 'Bring your phone here if it doesn’t work.',
     spokenSentence: "Teleshop, mobile phone repairs at lowest prices. Bring your phone here if it doesn't work.",
+    imageUrl: '/assets/signs/a2-pdf-sign-5-5.png',
     explanationVi: 'Cửa hàng có dịch vụ sửa chữa điện thoại di động ("mobile phone repairs") khi máy hỏng (Đề 5 · 5-C).',
   },
 
@@ -334,6 +359,7 @@ export const A2_PDF_SIGN_ITEMS: SignMatchItem[] = [
     signSubtext: 'AFTER EATING',
     meaningEn: 'You must take your medicine every day.',
     spokenSentence: 'Two tablets daily, after eating. You must take your medicine every day.',
+    imageUrl: '/assets/signs/a2-pdf-sign-6-1.png',
     explanationVi: '"Two tablets daily" = uống 2 viên thuốc mỗi ngày ("every day") sau khi ăn (Đề 6 · 1-C).',
   },
   {
@@ -346,6 +372,7 @@ export const A2_PDF_SIGN_ITEMS: SignMatchItem[] = [
     signSubtext: 'Open 24 hours',
     meaningEn: 'You can leave your suitcase here.',
     spokenSentence: 'Left luggage, open twenty-four hours. You can leave your suitcase here.',
+    imageUrl: '/assets/signs/a2-pdf-sign-6-2.png',
     explanationVi: '"Left luggage" là phòng gửi hành lý -> bạn có thể gửi vali ("suitcase") tại đây (Đề 6 · 2-E).',
   },
   {
@@ -358,6 +385,7 @@ export const A2_PDF_SIGN_ITEMS: SignMatchItem[] = [
     signSubtext: 'Closed afternoons',
     meaningEn: 'We are only open in the morning.',
     spokenSentence: 'Bookshop, closed afternoons. We are only open in the morning.',
+    imageUrl: '/assets/signs/a2-pdf-sign-6-3.png',
     explanationVi: 'Đóng cửa các buổi chiều ("Closed afternoons") nghĩa là chỉ mở cửa vào buổi sáng (Đề 6 · 3-A).',
   },
   {
@@ -370,6 +398,7 @@ export const A2_PDF_SIGN_ITEMS: SignMatchItem[] = [
     signSubtext: '(weekdays only)',
     meaningEn: 'For cheaper tickets, travel from Monday to Friday.',
     spokenSentence: 'All flights half price, weekdays only. For cheaper tickets, travel from Monday to Friday.',
+    imageUrl: '/assets/signs/a2-pdf-sign-6-4.png',
     explanationVi: 'Giảm nửa giá vé máy bay chỉ áp dụng ngày trong tuần ("weekdays" = từ thứ Hai đến thứ Sáu) (Đề 6 · 4-B).',
   },
   {
@@ -382,6 +411,7 @@ export const A2_PDF_SIGN_ITEMS: SignMatchItem[] = [
     signSubtext: 'CASH ONLY',
     meaningEn: 'You can’t pay by cheque.',
     spokenSentence: "Sorry! Cash only. You can't pay by cheque.",
+    imageUrl: '/assets/signs/a2-pdf-sign-6-5.png',
     explanationVi: 'Chỉ nhận tiền mặt ("CASH ONLY") -> không thể thanh toán bằng séc hay thẻ (Đề 6 · 5-D).',
   },
 
@@ -392,11 +422,12 @@ export const A2_PDF_SIGN_ITEMS: SignMatchItem[] = [
     cognitive: 'Hieu',
     signStyle: 'discount',
     icon: 'sale',
-    signHeadline: 'JOE’S SNACK BAR!',
-    signSubtext: 'Lowest price in town!',
-    meaningEn: 'You can eat cheaply here.',
+    signHeadline: 'You can eat cheaply here.',
+    signSubtext: 'Notice B · Đề 7',
+    meaningEn: 'Joe’s snack bar! – lowest price in town!',
     spokenSentence: "Joe's snack bar, lowest price in town! You can eat cheaply here.",
-    explanationVi: 'Quán ăn nhẹ có mức giá thấp nhất thị trấn -> có thể ăn uống giá rẻ ở đây (Đề 7 · 1-B).',
+    imageUrl: '/assets/signs/a2-pdf-sign-7-1.png',
+    explanationVi: 'Quán ăn nhẹ có mức giá thấp nhất thị trấn ("lowest price in town") tương ứng với thông báo "You can eat cheaply here." (Đề 7 · 1-B).',
   },
   {
     id: 'a2-pdf-sign-7-2',
@@ -404,11 +435,12 @@ export const A2_PDF_SIGN_ITEMS: SignMatchItem[] = [
     cognitive: 'Hieu',
     signStyle: 'direction',
     icon: 'info',
-    signHeadline: 'CAMP SITE',
-    signSubtext: 'Open all year',
-    meaningEn: 'You can stay here on holiday.',
+    signHeadline: 'You can stay here on holiday.',
+    signSubtext: 'Notice C · Đề 7',
+    meaningEn: 'Camp site open all year',
     spokenSentence: 'Camp site open all year. You can stay here on holiday.',
-    explanationVi: 'Khu cắm trại mở cửa quanh năm -> bạn có thể lưu trú tại đây vào kỳ nghỉ (Đề 7 · 2-C).',
+    imageUrl: '/assets/signs/a2-pdf-sign-7-2.png',
+    explanationVi: 'Khu cắm trại mở cửa quanh năm ("Camp site open all year") tương ứng với "You can stay here on holiday." (Đề 7 · 2-C).',
   },
   {
     id: 'a2-pdf-sign-7-3',
@@ -416,11 +448,12 @@ export const A2_PDF_SIGN_ITEMS: SignMatchItem[] = [
     cognitive: 'Hieu',
     signStyle: 'prohibition',
     icon: 'exit',
-    signHeadline: 'PLEASE USE',
-    signSubtext: 'ANOTHER DOOR',
-    meaningEn: 'You must not go in this way.',
+    signHeadline: 'You must not go in this way',
+    signSubtext: 'Notice E · Đề 7',
+    meaningEn: 'Please use another door',
     spokenSentence: 'Please use another door. You must not go in this way.',
-    explanationVi: 'Yêu cầu dùng cửa khác -> không được đi vào theo lối này (Đề 7 · 3-E).',
+    imageUrl: '/assets/signs/a2-pdf-sign-7-3.png',
+    explanationVi: 'Yêu cầu dùng cửa khác ("Please use another door") tương ứng với "You must not go in this way" (Đề 7 · 3-E).',
   },
   {
     id: 'a2-pdf-sign-7-4',
@@ -428,10 +461,11 @@ export const A2_PDF_SIGN_ITEMS: SignMatchItem[] = [
     cognitive: 'Hieu',
     signStyle: 'notice',
     icon: 'info',
-    signHeadline: 'GUITAR & PIANO LESSONS',
-    signSubtext: 'Please speak to Mrs Wantage',
+    signHeadline: 'For guitar and piano lessons,',
+    signSubtext: 'please speak to Mrs Wantage.',
     meaningEn: 'Go and see this person if you want to learn an instrument.',
     spokenSentence: 'For guitar and piano lessons, please speak to Mrs Wantage. Go and see this person if you want to learn an instrument.',
+    imageUrl: '/assets/signs/a2-pdf-sign-7-4.png',
     explanationVi: 'Muốn học nhạc cụ (guitar, piano) thì liên hệ cô Wantage (Đề 7 · 4-D; lưu ý bảng đáp án PDF in nhầm 4-A).',
   },
   {
@@ -440,11 +474,12 @@ export const A2_PDF_SIGN_ITEMS: SignMatchItem[] = [
     cognitive: 'Hieu',
     signStyle: 'warning',
     icon: 'warning',
-    signHeadline: 'DANGER!',
-    signSubtext: 'ICE ON ROAD!',
-    meaningEn: 'You must drive carefully here.',
+    signHeadline: 'You must drive carefully here',
+    signSubtext: 'Notice A · Đề 7',
+    meaningEn: 'Danger! – ice on road!',
     spokenSentence: 'Danger! Ice on road! You must drive carefully here.',
-    explanationVi: 'Cảnh báo có băng trơn trượt trên đường -> phải lái xe thật cẩn thận (Đề 7 · 5-A).',
+    imageUrl: '/assets/signs/a2-pdf-sign-7-5.png',
+    explanationVi: 'Cảnh báo có băng trơn trượt trên đường ("Danger! – ice on road!") tương ứng với "You must drive carefully here" (Đề 7 · 5-A).',
   },
 ];
 

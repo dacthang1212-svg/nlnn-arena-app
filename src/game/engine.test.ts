@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   buildGameSummary,
   calculateBalloonScore,
@@ -39,6 +41,11 @@ import {
   upsertBestLeaderboardEntry,
   validateStudentName,
 } from './profile';
+import {
+  GRAMMAR_SECTIONS,
+  GRAMMAR_TOPICS,
+  matchGrammarTopicForQuestion,
+} from '../data/grammarKnowledge';
 
 test('default question bank matches official A1 and A2 2025 PDF exam matrices', () => {
   // Official A1 2025 PDF exam matrix counts (205 total)
@@ -422,3 +429,88 @@ test('student profile validation, greeting, initials, and leaderboard personal b
   const renamed = renameUserLeaderboardEntries(higherRun, 'Trần Minh Tuấn - CNTT');
   assert.equal(renamed[0].studentName, 'Trần Minh Tuấn - CNTT');
 });
+
+test('all 60 official Part II signs (25 A1 + 35 A2) map to real extracted PNG image files on disk', () => {
+  assert.equal(DEFAULT_QUESTION_BANK.signs.length, 60);
+  for (const sign of DEFAULT_QUESTION_BANK.signs) {
+    assert.ok(sign.imageUrl, `Missing imageUrl on sign ${sign.id}`);
+    assert.ok(
+      sign.imageUrl.startsWith('/assets/signs/') && sign.imageUrl.endsWith('.png'),
+      `Unexpected imageUrl format on ${sign.id}: ${sign.imageUrl}`
+    );
+    const diskPath = path.join(process.cwd(), 'public', sign.imageUrl.replace(/^\//, ''));
+    assert.ok(fs.existsSync(diskPath), `Image file missing on disk for ${sign.id}: ${diskPath}`);
+    const stat = fs.statSync(diskPath);
+    assert.ok(stat.size > 1000, `Image file unexpectedly tiny for ${sign.id}: ${stat.size} bytes`);
+  }
+});
+
+test('Grammar knowledge hub covers all 4 exam sections and smart matcher links questions accurately', () => {
+  assert.equal(GRAMMAR_SECTIONS.length, 4);
+  assert.equal(GRAMMAR_TOPICS.length, 15);
+
+  const sectionIds = new Set(GRAMMAR_TOPICS.map((t) => t.section));
+  assert.deepEqual(
+    sectionIds,
+    new Set(['tenses', 'quantifiers', 'prepositions', 'modals_comparison'])
+  );
+
+  for (const topic of GRAMMAR_TOPICS) {
+    assert.ok(topic.formulas.affirmative.trim().length > 0, `Missing + formula on ${topic.id}`);
+    assert.ok(topic.formulas.negative.trim().length > 0, `Missing - formula on ${topic.id}`);
+    assert.ok(topic.formulas.question.trim().length > 0, `Missing ? formula on ${topic.id}`);
+    assert.ok(topic.signals.length >= 2, `Missing signals on ${topic.id}`);
+    assert.ok(topic.usages.length >= 2, `Missing usages on ${topic.id}`);
+    assert.equal(topic.examples.length, 2, `Expected 2 exam examples on ${topic.id}`);
+  }
+
+  assert.equal(
+    matchGrammarTopicForQuestion({ topic: 'Quá khứ tiếp diễn', level: 'A1' })?.id,
+    'past-continuous'
+  );
+  assert.equal(
+    matchGrammarTopicForQuestion({ topic: 'Hiện tại hoàn thành (Since/For)', level: 'A2' })?.id,
+    'present-perfect'
+  );
+  assert.equal(
+    matchGrammarTopicForQuestion({ topic: 'How much / How many', level: 'A1' })?.id,
+    'how-much-many'
+  );
+  assert.equal(
+    matchGrammarTopicForQuestion({ topic: 'Lượng từ Some / Any', level: 'A2' })?.id,
+    'some-any'
+  );
+  assert.equal(
+    matchGrammarTopicForQuestion({ topic: 'Cấu trúc There is/are', level: 'A1' })?.id,
+    'there-is-are'
+  );
+  assert.equal(
+    matchGrammarTopicForQuestion({ topic: 'Giới từ chỉ nơi chốn', level: 'A1' })?.id,
+    'prep-place'
+  );
+  assert.equal(
+    matchGrammarTopicForQuestion({ topic: 'Giới từ thời gian', level: 'A1' })?.id,
+    'prep-time'
+  );
+  assert.equal(
+    matchGrammarTopicForQuestion({ topic: 'Động từ khuyết thiếu Should', level: 'A1' })?.id,
+    'modals'
+  );
+  assert.equal(
+    matchGrammarTopicForQuestion({ topic: 'Tính từ sở hữu', level: 'A1' })?.id,
+    'possessives'
+  );
+  assert.equal(
+    matchGrammarTopicForQuestion({ topic: 'So sánh hơn tính từ dài', level: 'A2' })?.id,
+    'comparisons'
+  );
+  assert.equal(
+    matchGrammarTopicForQuestion({
+      targetSentence: 'They were playing tennis when it started to rain.',
+      explanationVi: 'Thì quá khứ tiếp diễn kết hợp quá khứ đơn.',
+      level: 'A2',
+    })?.id,
+    'past-continuous'
+  );
+});
+

@@ -1,5 +1,8 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Volume2, X, ZoomIn } from 'lucide-react';
 import { SignIconKey, SignMatchItem, SignVisualStyle } from '../types/game';
+import { speakEnglish } from '../game/sound';
 
 interface SignBoardCardProps {
   item: SignMatchItem;
@@ -7,7 +10,107 @@ interface SignBoardCardProps {
   matched?: boolean;
   error?: boolean;
   compact?: boolean;
+  /** Disable inner zoom button when SignBoardCard is wrapped inside an outer button (e.g., FastMatchGame). */
+  zoomable?: boolean;
+  /** Reserve extra right padding when an external sibling action button overlays the right side. */
+  reserveRightSpace?: boolean;
 }
+
+interface SignImageLightboxProps {
+  item: SignMatchItem;
+  onClose: () => void;
+}
+
+export const SignImageLightbox: React.FC<SignImageLightboxProps> = ({ item, onClose }) => {
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, [onClose]);
+
+  if (!item.imageUrl) return null;
+
+  const modal = (
+    <div
+      className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-4 sm:p-6"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Phóng to biển báo: ${item.signHeadline}`}
+      data-testid="sign-zoom-lightbox"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-2xl bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden flex flex-col"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-3 bg-slate-50/80">
+          <div className="min-w-0">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-blue-700">
+              Biển báo / Thẻ từ gốc · Bậc {item.level} (Part II)
+            </div>
+            <div className="font-display font-bold text-slate-900 text-sm sm:text-base truncate mt-0.5">
+              {item.signHeadline}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() =>
+                speakEnglish(
+                  `${item.signHeadline}${item.signSubtext ? `. ${item.signSubtext}` : ''}`,
+                  false,
+                  true
+                )
+              }
+              className="min-h-[36px] px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-800 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+            >
+              <Volume2 className="w-3.5 h-3.5 shrink-0" />
+              <span>Nghe phát âm</span>
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Đóng cửa sổ phóng to"
+              className="w-9 h-9 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 flex items-center justify-center cursor-pointer transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        <div className="p-5 sm:p-8 bg-slate-100/70 flex items-center justify-center min-h-[220px] sm:min-h-[280px]">
+          <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-3 sm:p-4 max-w-full">
+            <img
+              src={item.imageUrl}
+              alt={`${item.signHeadline}${item.signSubtext ? ` — ${item.signSubtext}` : ''}`}
+              className="max-h-[60vh] max-w-full w-auto h-auto object-contain mx-auto select-none"
+            />
+          </div>
+        </div>
+
+        <div className="px-4 sm:px-5 py-3 border-t border-slate-200 bg-white flex items-center justify-between gap-2 text-xs text-slate-500">
+          <span>Hình ảnh trích xuất nguyên bản từ tài liệu ôn thi NLNN {item.level} (2025)</span>
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold cursor-pointer transition-colors"
+          >
+            Đóng
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  return typeof document !== 'undefined' ? createPortal(modal, document.body) : modal;
+};
 
 const STYLE_MAP: Record<
   SignVisualStyle,
@@ -207,7 +310,76 @@ export const SignBoardCard: React.FC<SignBoardCardProps> = ({
   matched = false,
   error = false,
   compact = false,
+  zoomable = true,
+  reserveRightSpace = false,
 }) => {
+  const [zoomOpen, setZoomOpen] = useState(false);
+
+  if (item.imageUrl) {
+    const borderState = error
+      ? 'border-red-500 ring-2 ring-red-300 animate-shake bg-red-50/30'
+      : matched
+      ? 'border-emerald-500 bg-emerald-50/30 opacity-85'
+      : selected
+      ? 'border-blue-700 ring-2 ring-blue-500/40 bg-blue-50/20 scale-[1.01]'
+      : 'border-slate-200 hover:border-slate-300 bg-white';
+
+    return (
+      <>
+        <div
+          data-sign-image-card={item.id}
+          className={`relative rounded-xl border-2 transition-all duration-150 overflow-hidden ${borderState}`}
+        >
+          <div
+            className={`w-full flex items-center justify-center bg-white ${
+              compact ? 'p-2.5 min-h-[116px]' : 'p-3 sm:p-4 min-h-[132px]'
+            } ${reserveRightSpace ? 'pr-20' : ''}`}
+          >
+            {zoomable ? (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setZoomOpen(true);
+                }}
+                aria-label={`Phóng to biển báo gốc: ${item.signHeadline}`}
+                className="group relative w-full flex items-center justify-center cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded-lg"
+              >
+                <img
+                  src={item.imageUrl}
+                  alt={`${item.signHeadline}${item.signSubtext ? ` — ${item.signSubtext}` : ''}`}
+                  loading="lazy"
+                  className={`${
+                    compact ? 'max-h-[132px]' : 'max-h-[168px]'
+                  } max-w-full w-auto h-auto object-contain rounded-md select-none transition-transform duration-150 group-hover:scale-[1.015]`}
+                />
+                <span
+                  aria-hidden="true"
+                  className="absolute bottom-1 right-1 inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-900/80 group-hover:bg-blue-700 text-white text-[11px] font-semibold shadow-xs transition-colors"
+                >
+                  <ZoomIn className="w-3.5 h-3.5 shrink-0" />
+                  <span>Phóng to</span>
+                </span>
+              </button>
+            ) : (
+              <img
+                src={item.imageUrl}
+                alt={`${item.signHeadline}${item.signSubtext ? ` — ${item.signSubtext}` : ''}`}
+                loading="lazy"
+                className={`${
+                  compact ? 'max-h-[104px]' : 'max-h-[120px]'
+                } max-w-full w-auto h-auto object-contain rounded-md select-none`}
+              />
+            )}
+          </div>
+        </div>
+
+        {zoomOpen && <SignImageLightbox item={item} onClose={() => setZoomOpen(false)} />}
+      </>
+    );
+  }
+
+  // Fallback styled sign plate for custom user-uploaded CSV/JSON signs without imageUrl
   const theme = STYLE_MAP[item.signStyle] ?? STYLE_MAP.notice;
 
   return (
