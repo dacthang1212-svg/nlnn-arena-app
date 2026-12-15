@@ -4,7 +4,7 @@ export const MIN_STUDENT_NAME_LENGTH = 2;
 export const MAX_STUDENT_NAME_LENGTH = 48;
 
 export const MODE_DISPLAY_LABELS: Record<MiniGameId, string> = {
-  balloon: 'Bắn bóng ngữ pháp',
+  bossBattle: 'Đấu trí với Boss',
   speedQuiz: 'Đố vui tốc độ',
   fastMatch: 'Nối cặp nhanh',
   scramble: 'Xếp câu tốc độ',

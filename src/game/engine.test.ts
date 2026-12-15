@@ -46,6 +46,18 @@ import {
   GRAMMAR_TOPICS,
   matchGrammarTopicForQuestion,
 } from '../data/grammarKnowledge';
+import {
+  BOSS_COMBO_HEAL_AMOUNT,
+  BOSS_COUNTER_DAMAGE,
+  BOSS_CRIT_DAMAGE,
+  BOSS_MAX_HP,
+  BOSS_NORMAL_DAMAGE,
+  createInitialBossState,
+  getBossIdentity,
+  isCriticalHitWindow,
+  resolveBossTurn,
+  STUDENT_MAX_HP,
+} from './bossEngine';
 
 test('default question bank matches official A1 and A2 2025 PDF exam matrices', () => {
   // Official A1 2025 PDF exam matrix counts (205 total)
@@ -192,9 +204,9 @@ test('cognitive stats and game summary calculate accuracy and personal records',
   assert.equal(stats.find((s) => s.cognitive === 'Hieu')?.total, 0);
   assert.equal(stats.find((s) => s.cognitive === 'VanDung')?.accuracy, 100);
 
-  const key = getHighScoreKey('balloon', 'A1');
+  const key = getHighScoreKey('bossBattle', 'A1');
   const { summary, updatedHighScores } = buildGameSummary({
-    mode: 'balloon',
+    mode: 'bossBattle',
     level: 'A1',
     cognitiveFilter: 'ALL',
     score: 950,
@@ -513,4 +525,92 @@ test('Grammar knowledge hub covers all 4 exam sections and smart matcher links q
     'past-continuous'
   );
 });
+
+test('Grammar Boss Battle engine enforces A1/A2 HP, Critical Hit (-35), Normal Hit (-20), Combo x3 Heal (+15), Boss Counter (-25), Victory and Defeat', () => {
+  // 1. Initial HP checks
+  const a1State = createInitialBossState('A1');
+  assert.equal(a1State.studentHp, STUDENT_MAX_HP);
+  assert.equal(a1State.studentHp, 100);
+  assert.equal(a1State.bossHp, BOSS_MAX_HP.A1);
+  assert.equal(a1State.bossHp, 150);
+  assert.ok(getBossIdentity('A1').name.includes('A1'));
+
+  const a2State = createInitialBossState('A2');
+  assert.equal(a2State.studentHp, 100);
+  assert.equal(a2State.bossHp, BOSS_MAX_HP.A2);
+  assert.equal(a2State.bossHp, 200);
+  assert.ok(getBossIdentity('A2').name.includes('A2'));
+
+  // 2. Critical window boundary (first 5s on 15s clock -> timeLeft >= 10)
+  assert.equal(isCriticalHitWindow(15), true);
+  assert.equal(isCriticalHitWindow(10), true);
+  assert.equal(isCriticalHitWindow(9.9), false);
+
+  // 3. Wrong answer -> Boss counter-attack (-25 HP) and combo resets
+  const turn1Wrong = resolveBossTurn(a1State, { isCorrect: false, timeLeftSec: 12 });
+  assert.equal(turn1Wrong.outcome, 'counter');
+  assert.equal(turn1Wrong.damageToStudent, BOSS_COUNTER_DAMAGE);
+  assert.equal(turn1Wrong.nextState.studentHp, 75);
+  assert.equal(turn1Wrong.nextState.bossHp, 150);
+  assert.equal(turn1Wrong.nextState.combo, 0);
+  assert.equal(turn1Wrong.matchResult, 'ongoing');
+
+  // 4. Turn 2: Fast correct within 5s (timeLeft = 12s) -> Critical Hit (-35 HP)
+  const turn2Crit = resolveBossTurn(turn1Wrong.nextState, { isCorrect: true, timeLeftSec: 12 });
+  assert.equal(turn2Crit.outcome, 'crit');
+  assert.equal(turn2Crit.damageToBoss, BOSS_CRIT_DAMAGE);
+  assert.equal(turn2Crit.nextState.bossHp, 115);
+  assert.equal(turn2Crit.nextState.combo, 1);
+  assert.equal(turn2Crit.nextState.critCount, 1);
+  assert.equal(turn2Crit.healSkillTriggered, false);
+
+  // 5. Turn 3: Slower correct (timeLeft = 7s, seconds 6-15) -> Normal Hit (-20 HP)
+  const turn3Hit = resolveBossTurn(turn2Crit.nextState, { isCorrect: true, timeLeftSec: 7 });
+  assert.equal(turn3Hit.outcome, 'hit');
+  assert.equal(turn3Hit.damageToBoss, BOSS_NORMAL_DAMAGE);
+  assert.equal(turn3Hit.nextState.bossHp, 95);
+  assert.equal(turn3Hit.nextState.combo, 2);
+  assert.equal(turn3Hit.healSkillTriggered, false);
+
+  // 6. Turn 4: 3rd consecutive correct (Combo x3) -> triggers +15 HP heal (75 -> 90 HP) + Crit (-35 HP)
+  const turn4ComboHeal = resolveBossTurn(turn3Hit.nextState, { isCorrect: true, timeLeftSec: 11 });
+  assert.equal(turn4ComboHeal.outcome, 'crit');
+  assert.equal(turn4ComboHeal.nextState.combo, 3);
+  assert.equal(turn4ComboHeal.healSkillTriggered, true);
+  assert.equal(turn4ComboHeal.healedHp, BOSS_COMBO_HEAL_AMOUNT);
+  assert.equal(turn4ComboHeal.nextState.studentHp, 90);
+  assert.equal(turn4ComboHeal.nextState.bossHp, 60);
+
+  // 7. Victory when Boss HP reaches 0 (two more crits: 60 -> 25 -> 0)
+  const turn5 = resolveBossTurn(turn4ComboHeal.nextState, { isCorrect: true, timeLeftSec: 13 });
+  assert.equal(turn5.nextState.bossHp, 25);
+  assert.equal(turn5.matchResult, 'ongoing');
+
+  const turn6Win = resolveBossTurn(turn5.nextState, { isCorrect: true, timeLeftSec: 14 });
+  assert.equal(turn6Win.nextState.bossHp, 0);
+  assert.equal(turn6Win.matchResult, 'victory');
+  assert.ok(turn6Win.victoryBonus > 0, 'Victory should grant HP/Boss bonus points');
+
+  // 8. Heal caps cleanly at 100 HP
+  let fullHpState = createInitialBossState('A2');
+  fullHpState = resolveBossTurn(fullHpState, { isCorrect: true, timeLeftSec: 11 }).nextState;
+  fullHpState = resolveBossTurn(fullHpState, { isCorrect: true, timeLeftSec: 11 }).nextState;
+  const fullHpHeal = resolveBossTurn(fullHpState, { isCorrect: true, timeLeftSec: 11 });
+  assert.equal(fullHpHeal.healSkillTriggered, true);
+  assert.equal(fullHpHeal.healedHp, 0);
+  assert.equal(fullHpHeal.nextState.studentHp, 100);
+
+  // 9. Defeat after 4 Boss counters (100 -> 75 -> 50 -> 25 -> 0) including timeout
+  let losing = createInitialBossState('A1');
+  for (let i = 0; i < 3; i++) {
+    const res = resolveBossTurn(losing, { isCorrect: false, timeLeftSec: 0, isTimeout: true });
+    assert.equal(res.outcome, 'timeout');
+    assert.equal(res.matchResult, 'ongoing');
+    losing = res.nextState;
+  }
+  const finalDefeat = resolveBossTurn(losing, { isCorrect: false, timeLeftSec: 5 });
+  assert.equal(finalDefeat.nextState.studentHp, 0);
+  assert.equal(finalDefeat.matchResult, 'defeat');
+});
+
 

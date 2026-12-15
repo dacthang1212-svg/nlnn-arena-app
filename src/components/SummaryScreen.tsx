@@ -17,7 +17,7 @@ interface SummaryScreenProps {
 }
 
 const MODE_LABELS: Record<GameSummary['mode'], string> = {
-  balloon: 'Bắn bóng ngữ pháp & từ vựng',
+  bossBattle: 'Đấu trí với Boss (Grammar Boss Battle)',
   speedQuiz: 'Đố vui tốc độ',
   fastMatch: 'Nối cặp nhanh',
   scramble: 'Xếp câu tốc độ',
@@ -36,11 +36,17 @@ export const SummaryScreen: React.FC<SummaryScreenProps> = ({
       : MODE_LABELS[summary.mode];
 
   const isMockExam = summary.mode === 'mockExam' && typeof summary.examScore10 === 'number';
+  const isBossBattle = summary.mode === 'bossBattle';
+  const bossVictory = isBossBattle && summary.completedReason === 'finished';
 
   const headline = isMockExam
     ? summary.examPassed
       ? `Chúc mừng! Bạn ĐẠT chuẩn đầu ra bậc ${summary.level}`
       : `Chưa đạt mức 5.0 — Hãy ôn lại các câu sai bên dưới`
+    : isBossBattle
+    ? bossVictory
+      ? `Chiến thắng vẻ vang! Bạn đã hạ gục Boss Ngữ pháp bậc ${summary.level}`
+      : `Bạn đã gục ngã trước Boss — Ôn lại lỗi sai và tái đấu nhé!`
     : summary.completedReason === 'lives'
     ? 'Hết mạng — Cố gắng lần sau nhé!'
     : summary.completedReason === 'timeout'
@@ -89,6 +95,22 @@ export const SummaryScreen: React.FC<SummaryScreenProps> = ({
                   <XCircle className="w-4 h-4 text-red-600" />
                 )}
                 <span>{summary.examPassed ? 'KẾT QUẢ: ĐẠT' : 'KẾT QUẢ: CHƯA ĐẠT'}</span>
+              </div>
+            ) : isBossBattle ? (
+              <div
+                data-testid="boss-battle-verdict"
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl border text-sm font-bold shrink-0 ${
+                  bossVictory
+                    ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                    : 'bg-red-50 border-red-300 text-red-900'
+                }`}
+              >
+                {bossVictory ? (
+                  <Award className="w-4 h-4 text-emerald-600" />
+                ) : (
+                  <XCircle className="w-4 h-4 text-red-600" />
+                )}
+                <span>{bossVictory ? 'CHIẾN THẮNG BOSS' : 'THẤT BẠI TRƯỚC BOSS'}</span>
               </div>
             ) : (
               summary.isNewRecord && (

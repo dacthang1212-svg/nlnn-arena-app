@@ -5,7 +5,7 @@ export type CognitiveLevel = 'Nho' | 'Hieu' | 'VanDung';
 export type CognitiveFilter = 'ALL' | CognitiveLevel;
 
 export type MiniGameId =
-  | 'balloon'
+  | 'bossBattle'
   | 'speedQuiz'
   | 'fastMatch'
   | 'scramble'

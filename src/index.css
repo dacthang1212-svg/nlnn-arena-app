@@ -49,8 +49,32 @@
   50% { transform: translateY(-4px); }
 }
 
+@keyframes crit-shake {
+  0%, 100% { transform: translate(0, 0); }
+  15% { transform: translate(-8px, -2px); }
+  30% { transform: translate(8px, 2px); }
+  45% { transform: translate(-6px, 2px); }
+  60% { transform: translate(6px, -2px); }
+  75% { transform: translate(-3px, 1px); }
+}
+
+@keyframes float-dmg {
+  0% { transform: translateY(8px) scale(0.88); opacity: 0; }
+  20% { transform: translateY(-4px) scale(1.06); opacity: 1; }
+  80% { transform: translateY(-10px) scale(1); opacity: 1; }
+  100% { transform: translateY(-16px) scale(0.96); opacity: 0; }
+}
+
 .animate-shake {
   animation: shake-x 0.34s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+.animate-crit-shake {
+  animation: crit-shake 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+.animate-float-dmg {
+  animation: float-dmg 1.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .animate-pop-in {
@@ -63,6 +87,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .animate-shake,
+  .animate-crit-shake,
+  .animate-float-dmg,
   .animate-pop-in,
   .animate-float-gentle {
     animation: none !important;

@@ -82,6 +82,143 @@ export function playVictorySfx(muted: boolean): void {
   });
 }
 
+/** Synthesizes a sharp sword slash + metallic ring + deep punch for Critical Hits */
+export function playCriticalHitSfx(muted: boolean): void {
+  if (muted) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  try {
+    const now = ctx.currentTime;
+
+    // 1. High-passed filtered noise burst (sword air whoosh / blade cut)
+    const bufferSize = Math.floor(ctx.sampleRate * 0.14);
+    const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = noiseBuffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.35));
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = noiseBuffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(2400, now);
+    filter.frequency.exponentialRampToValueAtTime(750, now + 0.13);
+    filter.Q.value = 1.8;
+
+    const noiseGain = ctx.createGain();
+    noiseGain.gain.setValueAtTime(0.14, now);
+    noiseGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
+
+    noise.connect(filter);
+    filter.connect(noiseGain);
+    noiseGain.connect(ctx.destination);
+    noise.start(now);
+    noise.stop(now + 0.15);
+
+    // 2. Metallic blade ring sweep
+    const bladeOsc = ctx.createOscillator();
+    const bladeGain = ctx.createGain();
+    bladeOsc.type = 'sawtooth';
+    bladeOsc.frequency.setValueAtTime(1480, now);
+    bladeOsc.frequency.exponentialRampToValueAtTime(520, now + 0.11);
+    bladeGain.gain.setValueAtTime(0.065, now);
+    bladeGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
+    bladeOsc.connect(bladeGain);
+    bladeGain.connect(ctx.destination);
+    bladeOsc.start(now);
+    bladeOsc.stop(now + 0.16);
+
+    // 3. Resonant sub-impact punch
+    const punchOsc = ctx.createOscillator();
+    const punchGain = ctx.createGain();
+    punchOsc.type = 'triangle';
+    punchOsc.frequency.setValueAtTime(195, now + 0.02);
+    punchOsc.frequency.exponentialRampToValueAtTime(58, now + 0.19);
+    punchGain.gain.setValueAtTime(0.16, now + 0.02);
+    punchGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.21);
+    punchOsc.connect(punchGain);
+    punchGain.connect(ctx.destination);
+    punchOsc.start(now + 0.02);
+    punchOsc.stop(now + 0.22);
+
+    // 4. Crisp heroic harmonic sparkle
+    playTone(880, 0.13, 'sine', 0.055, 0.055);
+    playTone(1318.5, 0.18, 'triangle', 0.055, 0.095);
+  } catch {
+    // Ignore audio synthesis errors
+  }
+}
+
+/** Synthesizes a clean decisive strike for normal correct answers (seconds 6-15) */
+export function playSwordHitSfx(muted: boolean, combo = 1): void {
+  if (muted) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  try {
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    const base = 440 + Math.min(180, combo * 28);
+    osc.frequency.setValueAtTime(base * 1.4, now);
+    osc.frequency.exponentialRampToValueAtTime(base, now + 0.09);
+    gain.gain.setValueAtTime(0.09, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.13);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.15);
+
+    playTone(base * 1.25, 0.12, 'sine', 0.06, 0.05);
+  } catch {
+    // Ignore
+  }
+}
+
+/** Synthesizes a heavy low-frequency Boss counter-attack thud */
+export function playBossCounterSfx(muted: boolean): void {
+  if (muted) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  try {
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(165, now);
+    osc.frequency.exponentialRampToValueAtTime(52, now + 0.24);
+
+    const lowpass = ctx.createBiquadFilter();
+    lowpass.type = 'lowpass';
+    lowpass.frequency.setValueAtTime(420, now);
+
+    gain.gain.setValueAtTime(0.13, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.26);
+
+    osc.connect(lowpass);
+    lowpass.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.28);
+
+    playTone(130, 0.18, 'triangle', 0.075, 0.05);
+  } catch {
+    // Ignore
+  }
+}
+
+/** Synthesizes an uplifting crystalline chime arpeggio for Combo x3 +15 HP heal */
+export function playHealSkillSfx(muted: boolean): void {
+  if (muted) return;
+  const notes = [587.33, 739.99, 880, 1174.66];
+  notes.forEach((n, idx) => {
+    playTone(n, 0.22, 'sine', 0.065, 0.08 + idx * 0.06);
+  });
+}
+
 export function stopSpeech(): void {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
   try {

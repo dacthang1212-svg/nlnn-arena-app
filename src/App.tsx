@@ -53,7 +53,7 @@ import { ImportModal } from './components/ImportModal';
 import { PauseModal } from './components/PauseModal';
 import { SummaryScreen } from './components/SummaryScreen';
 import { StudentNameModal } from './components/StudentNameModal';
-import { BalloonPopGame } from './components/games/BalloonPopGame';
+import { BossBattleGame } from './components/games/BossBattleGame';
 import { SpeedQuizGame } from './components/games/SpeedQuizGame';
 import { FastMatchGame } from './components/games/FastMatchGame';
 import { SentenceScrambleGame } from './components/games/SentenceScrambleGame';
@@ -61,7 +61,7 @@ import { MockExamGame } from './components/games/MockExamGame';
 import { SurvivalGame } from './components/games/SurvivalGame';
 
 const MODE_TITLES: Record<MiniGameId, string> = {
-  balloon: 'Bắn bóng ngữ pháp',
+  bossBattle: 'Đấu trí với Boss',
   speedQuiz: 'Đố vui tốc độ',
   fastMatch: 'Nối cặp nhanh',
   scramble: 'Xếp câu tốc độ',
@@ -70,7 +70,7 @@ const MODE_TITLES: Record<MiniGameId, string> = {
 };
 
 const ALL_MODES: MiniGameId[] = [
-  'balloon',
+  'bossBattle',
   'speedQuiz',
   'fastMatch',
   'scramble',
@@ -83,7 +83,7 @@ export default function App() {
   const [level, setLevel] = useState<ExamLevel>('A1');
   const [cognitiveFilter, setCognitiveFilter] = useState<CognitiveFilter>('ALL');
   const [matchSubMode, setMatchSubMode] = useState<MatchSubMode>('signs');
-  const [activeMode, setActiveMode] = useState<MiniGameId>('balloon');
+  const [activeMode, setActiveMode] = useState<MiniGameId>('bossBattle');
   const [sessionId, setSessionId] = useState(1);
 
   const [arenaSearchQuery, setArenaSearchQuery] = useState('');
@@ -408,7 +408,7 @@ export default function App() {
       if (screen === 'title' && (e.key === 'Enter' || e.key === ' ')) {
         if (target && target.tagName === 'BUTTON') return;
         e.preventDefault();
-        handleStartMode('balloon');
+        handleStartMode('bossBattle');
         return;
       }
 
@@ -517,12 +517,13 @@ export default function App() {
 
       {(screen === 'playing' || screen === 'paused') && (
         <>
-          {activeMode === 'balloon' && (
-            <BalloonPopGame
-              key={`balloon-${sessionId}-${level}-${cognitiveFilter}`}
+          {activeMode === 'bossBattle' && (
+            <BossBattleGame
+              key={`bossBattle-${sessionId}-${level}-${cognitiveFilter}`}
               questions={filteredMcq}
               level={level}
               cognitiveFilter={cognitiveFilter}
+              studentName={getDisplayName(studentProfile)}
               paused={isPaused}
               muted={muted}
               onToggleMute={handleToggleMute}

@@ -19,7 +19,7 @@ interface LeaderboardViewProps {
   onOpenEditName: () => void;
 }
 
-type LeaderboardTab = 'all' | 'mockExam' | 'survival' | 'speedQuiz' | 'balloon';
+type LeaderboardTab = 'all' | 'mockExam' | 'survival' | 'speedQuiz' | 'bossBattle';
 type LevelFilter = 'ALL' | ExamLevel;
 
 interface RankedRow extends LeaderboardEntry {
@@ -108,25 +108,25 @@ const PEER_RECORDS: RankedRow[] = [
     completedAt: Date.now() - 86400_000 * 3,
   },
   {
-    id: 'peer-balloon-a1-1',
+    id: 'peer-boss-a1-1',
     studentName: 'Vũ Đức Mạnh',
     subtitle: 'K67 · Cơ khí chế tạo',
-    mode: 'balloon',
+    mode: 'bossBattle',
     level: 'A1',
-    score: 1650,
-    accuracy: 90,
-    durationSec: 74,
+    score: 2150,
+    accuracy: 92,
+    durationSec: 68,
     completedAt: Date.now() - 86400_000 * 2,
   },
   {
-    id: 'peer-balloon-a2-2',
+    id: 'peer-boss-a2-2',
     studentName: 'Lê Thảo Vy',
     subtitle: 'K66 · Quản trị kinh doanh',
-    mode: 'balloon',
+    mode: 'bossBattle',
     level: 'A2',
-    score: 1480,
-    accuracy: 80,
-    durationSec: 82,
+    score: 2480,
+    accuracy: 88,
+    durationSec: 86,
     completedAt: Date.now() - 86400_000 * 4,
   },
 ];
@@ -199,8 +199,8 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
       ? 'mockExam'
       : boardTab === 'speedQuiz'
       ? 'speedQuiz'
-      : boardTab === 'balloon'
-      ? 'balloon'
+      : boardTab === 'bossBattle'
+      ? 'bossBattle'
       : 'survival';
 
   return (
@@ -264,7 +264,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
               { id: 'mockExam', label: 'Thi thử (Thang 10)' },
               { id: 'survival', label: 'Sinh tồn' },
               { id: 'speedQuiz', label: 'Đố vui tốc độ' },
-              { id: 'balloon', label: 'Bắn bóng' },
+              { id: 'bossBattle', label: 'Đấu trí Boss' },
             ] as const
           ).map((tab) => (
             <button

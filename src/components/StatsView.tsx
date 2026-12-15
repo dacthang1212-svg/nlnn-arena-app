@@ -26,7 +26,7 @@ interface StatsViewProps {
 }
 
 const MODE_NAMES: Record<MiniGameId, string> = {
-  balloon: '01. Bắn bóng ngữ pháp',
+  bossBattle: '01. Đấu trí với Boss',
   speedQuiz: '02. Đố vui tốc độ',
   fastMatch: '03. Nối cặp nhanh',
   scramble: '04. Xếp câu tốc độ',
@@ -70,10 +70,10 @@ export const StatsView: React.FC<StatsViewProps> = ({
 
   const bestSummaryRows: { mode: MiniGameId; label: string; a1: string; a2: string }[] = [
     {
-      mode: 'balloon',
-      label: MODE_NAMES.balloon,
-      a1: String(highScores[getHighScoreKey('balloon', 'A1')] ?? 0),
-      a2: String(highScores[getHighScoreKey('balloon', 'A2')] ?? 0),
+      mode: 'bossBattle',
+      label: MODE_NAMES.bossBattle,
+      a1: String(highScores[getHighScoreKey('bossBattle', 'A1')] ?? 0),
+      a2: String(highScores[getHighScoreKey('bossBattle', 'A2')] ?? 0),
     },
     {
       mode: 'speedQuiz',

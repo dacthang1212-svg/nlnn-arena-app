@@ -1,7 +1,6 @@
 import React, { useMemo } from 'react';
 import {
   ArrowLeftRight,
-  ArrowRight,
   BookOpen,
   FileText,
   Flame,
@@ -61,14 +60,26 @@ const COGNITIVE_OPTIONS: CognitiveFilter[] = ['ALL', 'Nho', 'Hieu', 'VanDung'];
 /** Minimalist geometric academic vector emblems (modern university aesthetic, zero cartoonish art) */
 function AcademicModeEmblem({ mode }: { mode: MiniGameId }) {
   switch (mode) {
-    case 'balloon':
+    case 'bossBattle':
       return (
-        <div className="w-11 h-11 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center shrink-0">
+        <div className="w-11 h-11 rounded-xl bg-blue-50 border border-blue-200/80 flex items-center justify-center shrink-0">
           <svg viewBox="0 0 28 28" className="w-6 h-6" aria-hidden="true">
-            <circle cx="11" cy="11.5" r="6" fill="none" stroke="#1D4ED8" strokeWidth="1.8" />
-            <circle cx="18.5" cy="15.5" r="4.5" fill="#DBEAFE" stroke="#2563EB" strokeWidth="1.6" />
-            <path d="M11 17.5V23.5" stroke="#1D4ED8" strokeWidth="1.6" strokeLinecap="round" />
-            <path d="M9 11.5h4M11 9.5v4" stroke="#1D4ED8" strokeWidth="1.5" strokeLinecap="round" />
+            <path
+              d="M6.5 21.5L19.5 8.5M17 6.5L21.5 6.5V11M8.5 16L12 19.5"
+              fill="none"
+              stroke="#1D4ED8"
+              strokeWidth="1.9"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <path
+              d="M21.5 21.5L8.5 8.5M11 6.5L6.5 6.5V11M19.5 16L16 19.5"
+              fill="none"
+              stroke="#DC2626"
+              strokeWidth="1.9"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
           </svg>
         </div>
       );
@@ -156,7 +167,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
   onOpenStudyWithSearch,
   onStartMode,
 }) => {
-  const bestBalloon = highScores[getHighScoreKey('balloon', level)] ?? 0;
+  const bestBoss = highScores[getHighScoreKey('bossBattle', level)] ?? 0;
   const bestSpeed = highScores[getHighScoreKey('speedQuiz', level)] ?? 0;
   const bestMatch = highScores[getHighScoreKey('fastMatch', level, matchSubMode)] ?? 0;
   const bestScramble = highScores[getHighScoreKey('scramble', level)] ?? 0;
@@ -530,17 +541,20 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
         aria-label="6 chế độ luyện thi và mini-game"
         data-testid="bento-modes-grid"
       >
-        {/* Card 01: Bắn bóng ngữ pháp */}
-        <article className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:border-blue-300 hover:shadow-[0_6px_16px_rgba(15,23,42,0.05)] transition-all flex flex-col justify-between gap-4">
+        {/* Card 01: Đấu trí với Boss (Grammar Boss Battle) */}
+        <article
+          className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:border-blue-300 hover:shadow-[0_6px_16px_rgba(15,23,42,0.05)] transition-all flex flex-col justify-between gap-4"
+          data-testid="card-boss-battle"
+        >
           <div className="space-y-3">
             <div className="flex items-start justify-between gap-3">
-              <AcademicModeEmblem mode="balloon" />
+              <AcademicModeEmblem mode="bossBattle" />
               <div className="text-right text-[11px] font-mono tabular-nums text-slate-500">
                 <div className="inline-flex items-center gap-1">
                   <Trophy className="w-3.5 h-3.5 text-amber-500" />
                   <span>Kỷ lục {level}</span>
                 </div>
-                <div className="font-bold text-slate-900 text-xs mt-0.5">{bestBalloon}</div>
+                <div className="font-bold text-slate-900 text-xs mt-0.5">{bestBoss}</div>
               </div>
             </div>
 
@@ -549,10 +563,10 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                 Part III · Ngữ pháp &amp; Từ vựng · {poolCounts.mcq} câu
               </div>
               <h2 className="font-display text-[17px] font-bold text-slate-900 mt-1 leading-snug">
-                01. Bắn bóng ngữ pháp
+                01. ĐẤU TRÍ VỚI BOSS
               </h2>
               <p className="text-[13px] text-slate-600 leading-relaxed mt-1.5">
-                Luyện phản xạ cấu trúc ngữ pháp và từ vựng với 4 đáp án A/B/C/D, tích điểm combo và giữ 3 mạng.
+                Đấu đối kháng 1v1 với Boss Ngữ pháp — trả lời nhanh tung đòn chí mạng!
               </p>
             </div>
           </div>
@@ -562,11 +576,10 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
               type="button"
               data-start="true"
               disabled={poolCounts.mcq === 0}
-              onClick={() => onStartMode('balloon')}
+              onClick={() => onStartMode('bossBattle')}
               className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-[#1D4ED8] hover:bg-blue-800 text-white text-xs sm:text-[13px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-45 whitespace-nowrap"
             >
-              <span>Bắt đầu luyện tập</span>
-              <ArrowRight className="w-4 h-4" />
+              <span>Khiêu chiến Boss ⚔️</span>
             </button>
           </div>
         </article>

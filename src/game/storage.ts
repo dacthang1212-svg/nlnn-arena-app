@@ -3,10 +3,24 @@ import {
   GameSummary,
   HighScoreMap,
   LeaderboardEntry,
+  MiniGameId,
   QuestionBank,
   StudentProfile,
   StudentProgress,
 } from '../types/game';
+
+function normalizeStoredMode(mode: string): MiniGameId {
+  if (mode === 'balloon') return 'bossBattle';
+  const valid: MiniGameId[] = [
+    'bossBattle',
+    'speedQuiz',
+    'fastMatch',
+    'scramble',
+    'mockExam',
+    'survival',
+  ];
+  return valid.includes(mode as MiniGameId) ? (mode as MiniGameId) : 'bossBattle';
+}
 
 const HIGH_SCORES_KEY = 'nlnn_arena_high_scores_v1';
 const CUSTOM_BANK_KEY = 'nlnn_arena_custom_bank_v1';
@@ -84,7 +98,13 @@ export function loadHighScores(): HighScoreMap {
     if (!raw) return {};
     const parsed = JSON.parse(raw);
     if (parsed && typeof parsed === 'object') {
-      return parsed as HighScoreMap;
+      const migrated: HighScoreMap = {};
+      for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+        if (typeof v !== 'number') continue;
+        const nextKey = k.startsWith('balloon:') ? k.replace(/^balloon:/, 'bossBattle:') : k;
+        migrated[nextKey] = Math.max(migrated[nextKey] ?? 0, v);
+      }
+      return migrated;
     }
   } catch {
     // Ignore storage quota or malformed data
@@ -172,7 +192,12 @@ export function loadStudentProgress(): StudentProgress {
           ? parsed.streakDays
           : DEFAULT_STUDENT_PROGRESS.streakDays,
       cognitiveTotals: parsed.cognitiveTotals ?? DEFAULT_STUDENT_PROGRESS.cognitiveTotals,
-      history: Array.isArray(parsed.history) ? parsed.history : DEFAULT_STUDENT_PROGRESS.history,
+      history: Array.isArray(parsed.history)
+        ? parsed.history.map((item) => ({
+            ...item,
+            mode: normalizeStoredMode(String(item.mode)),
+          }))
+        : DEFAULT_STUDENT_PROGRESS.history,
     };
   } catch {
     return DEFAULT_STUDENT_PROGRESS;
@@ -262,15 +287,20 @@ export function loadLeaderboardEntries(): LeaderboardEntry[] {
     if (!raw) return [];
     const parsed = JSON.parse(raw) as unknown;
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (item): item is LeaderboardEntry =>
-        Boolean(item) &&
-        typeof item === 'object' &&
-        typeof (item as LeaderboardEntry).id === 'string' &&
-        typeof (item as LeaderboardEntry).mode === 'string' &&
-        typeof (item as LeaderboardEntry).level === 'string' &&
-        typeof (item as LeaderboardEntry).score === 'number'
-    );
+    return parsed
+      .filter(
+        (item): item is LeaderboardEntry =>
+          Boolean(item) &&
+          typeof item === 'object' &&
+          typeof (item as LeaderboardEntry).id === 'string' &&
+          typeof (item as LeaderboardEntry).mode === 'string' &&
+          typeof (item as LeaderboardEntry).level === 'string' &&
+          typeof (item as LeaderboardEntry).score === 'number'
+      )
+      .map((item) => ({
+        ...item,
+        mode: normalizeStoredMode(String(item.mode)),
+      }));
   } catch {
     return [];
   }
