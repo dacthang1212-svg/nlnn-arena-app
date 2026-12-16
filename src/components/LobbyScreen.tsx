@@ -1,16 +1,5 @@
-import React, { useMemo } from 'react';
-import {
-  ArrowLeftRight,
-  BookOpen,
-  FileText,
-  Flame,
-  PenLine,
-  Search,
-  Trophy,
-  Volume2,
-  X,
-  Zap,
-} from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { BookOpen, Search, Star, Volume2, X } from 'lucide-react';
 import {
   COGNITIVE_FILTER_LABELS,
   COGNITIVE_LABELS,
@@ -23,9 +12,12 @@ import {
   StudentProfile,
   StudentProgress,
 } from '../types/game';
+import { computeProgressPercent } from '../game/animations';
 import { formatPromptForSpeech, getHighScoreKey } from '../game/engine';
+import { formatExamScore10, MOCK_EXAM_SPECS } from '../game/modesEngine';
 import { getGreetingHeadline } from '../game/profile';
 import { speakEnglish } from '../game/sound';
+import { ModeIcon3D } from './ModeIcons3D';
 
 interface LobbyScreenProps {
   bank: QuestionBank;
@@ -57,96 +49,16 @@ interface LobbyScreenProps {
 
 const COGNITIVE_OPTIONS: CognitiveFilter[] = ['ALL', 'Nho', 'Hieu', 'VanDung'];
 
-/** Minimalist geometric academic vector emblems (modern university aesthetic, zero cartoonish art) */
-function AcademicModeEmblem({ mode }: { mode: MiniGameId }) {
-  switch (mode) {
-    case 'bossBattle':
-      return (
-        <div className="w-11 h-11 rounded-xl bg-blue-50 border border-blue-200/80 flex items-center justify-center shrink-0">
-          <svg viewBox="0 0 28 28" className="w-6 h-6" aria-hidden="true">
-            <path
-              d="M6.5 21.5L19.5 8.5M17 6.5L21.5 6.5V11M8.5 16L12 19.5"
-              fill="none"
-              stroke="#1D4ED8"
-              strokeWidth="1.9"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-            <path
-              d="M21.5 21.5L8.5 8.5M11 6.5L6.5 6.5V11M19.5 16L16 19.5"
-              fill="none"
-              stroke="#DC2626"
-              strokeWidth="1.9"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </div>
-      );
-    case 'speedQuiz':
-      return (
-        <div className="w-11 h-11 rounded-xl bg-amber-50 border border-amber-100 flex items-center justify-center shrink-0">
-          <svg viewBox="0 0 28 28" className="w-6 h-6" aria-hidden="true">
-            <circle cx="14" cy="15.5" r="8" fill="none" stroke="#B45309" strokeWidth="1.8" />
-            <path d="M11.5 5h5M14 5v2.5M14 15.5V11M14 15.5l3.2 2" stroke="#D97706" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </div>
-      );
-    case 'fastMatch':
-      return (
-        <div className="w-11 h-11 rounded-xl bg-emerald-50 border border-emerald-100 flex items-center justify-center shrink-0">
-          <svg viewBox="0 0 28 28" className="w-6 h-6" aria-hidden="true">
-            <rect x="4" y="6" width="9" height="7" rx="2" fill="none" stroke="#047857" strokeWidth="1.7" />
-            <rect x="15" y="15" width="9" height="7" rx="2" fill="#D1FAE5" stroke="#059669" strokeWidth="1.7" />
-            <path d="M13 9.5h3.5a2 2 0 0 1 2 2V15" fill="none" stroke="#059669" strokeWidth="1.6" strokeLinecap="round" />
-            <path d="M15 18.5h-3.5a2 2 0 0 1-2-2V13" fill="none" stroke="#047857" strokeWidth="1.6" strokeLinecap="round" />
-          </svg>
-        </div>
-      );
-    case 'scramble':
-      return (
-        <div className="w-11 h-11 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center shrink-0">
-          <svg viewBox="0 0 28 28" className="w-6 h-6" aria-hidden="true">
-            <rect x="4" y="6.5" width="9" height="5.5" rx="1.5" fill="#E0E7FF" stroke="#4338CA" strokeWidth="1.6" />
-            <rect x="15.5" y="6.5" width="8.5" height="5.5" rx="1.5" fill="none" stroke="#4338CA" strokeWidth="1.6" />
-            <rect x="4" y="15.5" width="13.5" height="5.5" rx="1.5" fill="none" stroke="#4F46E5" strokeWidth="1.6" />
-            <path d="M20.5 16v5M18 18.5h5" stroke="#4338CA" strokeWidth="1.7" strokeLinecap="round" />
-          </svg>
-        </div>
-      );
-    case 'mockExam':
-      return (
-        <div className="w-11 h-11 rounded-xl bg-blue-50 border border-blue-200/80 flex items-center justify-center shrink-0">
-          <svg viewBox="0 0 28 28" className="w-6 h-6" aria-hidden="true">
-            <rect x="6" y="4" width="16" height="20" rx="2.5" fill="#EFF6FF" stroke="#1D4ED8" strokeWidth="1.8" />
-            <path d="M10 10h8M10 14h8M10 18h4.5" stroke="#1D4ED8" strokeWidth="1.7" strokeLinecap="round" />
-            <path d="M16.5 18.2l1.3 1.3 2.7-2.8" fill="none" stroke="#059669" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </div>
-      );
-    case 'survival':
-      return (
-        <div className="w-11 h-11 rounded-xl bg-rose-50 border border-rose-100 flex items-center justify-center shrink-0">
-          <svg viewBox="0 0 28 28" className="w-6 h-6" aria-hidden="true">
-            <path
-              d="M14 23.2C9.3 20.8 6 16.9 6 11.8V7.6L14 4.5L22 7.6V11.8C22 16.9 18.7 20.8 14 23.2Z"
-              fill="#FFE4E6"
-              stroke="#E11D48"
-              strokeWidth="1.8"
-              strokeLinejoin="round"
-            />
-            <path
-              d="M10.5 14h2.2l1.2-3 1.5 5 1.1-2h1.5"
-              fill="none"
-              stroke="#BE123C"
-              strokeWidth="1.7"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </div>
-      );
-  }
+function RecordBadge({ level, score }: { level: ExamLevel; score: number }) {
+  return (
+    <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-amber-50/95 border border-amber-200/80 text-[11px] font-semibold text-amber-900 shrink-0 whitespace-nowrap">
+      <Star className="w-3 h-3 text-amber-500 fill-amber-400 shrink-0" />
+      <span>Kỷ lục {level}:</span>
+      <span className="font-mono font-extrabold text-amber-950 tabular-nums">
+        {score.toLocaleString('vi-VN')}
+      </span>
+    </div>
+  );
 }
 
 export const LobbyScreen: React.FC<LobbyScreenProps> = ({
@@ -172,7 +84,8 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
   const bestMatch = highScores[getHighScoreKey('fastMatch', level, matchSubMode)] ?? 0;
   const bestScramble = highScores[getHighScoreKey('scramble', level)] ?? 0;
   const bestMockRaw = highScores[getHighScoreKey('mockExam', level)] ?? 0;
-  const bestMock10 = bestMockRaw > 0 ? (bestMockRaw / 100).toFixed(1) : null;
+  const bestMock10 = bestMockRaw > 0 ? formatExamScore10(bestMockRaw / 100) : null;
+  const mockSpec = MOCK_EXAM_SPECS[level];
   const bestSurvival = highScores[getHighScoreKey('survival', level)] ?? 0;
 
   const activeMatchCount =
@@ -183,30 +96,27 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
     levelTotals.all,
     progress.baseMasteredCount + progress.masteredIds.length
   );
+  const progressPct = computeProgressPercent(masteredCount, levelTotals.all);
+  const [animatedProgressPct, setAnimatedProgressPct] = useState(0);
+
+  useEffect(() => {
+    setAnimatedProgressPct(0);
+    let innerRaf = 0;
+    const outerRaf = window.requestAnimationFrame(() => {
+      innerRaf = window.requestAnimationFrame(() => {
+        setAnimatedProgressPct(progressPct);
+      });
+    });
+    return () => {
+      window.cancelAnimationFrame(outerRaf);
+      window.cancelAnimationFrame(innerRaf);
+    };
+  }, [progressPct]);
+
   const overallAccuracy =
     progress.totalAnswered > 0
       ? Math.round((progress.totalCorrect / progress.totalAnswered) * 100)
       : 86;
-
-  // Live cognitive counts for current level
-  const cognitiveCounts = useMemo(() => {
-    const countCog = (cog: CognitiveFilter) => {
-      const check = (item: { level: ExamLevel; cognitive: string }) =>
-        item.level === level && (cog === 'ALL' || item.cognitive === cog);
-      return (
-        bank.mcq.filter(check).length +
-        bank.signs.filter(check).length +
-        bank.communication.filter(check).length +
-        bank.scramble.filter(check).length
-      );
-    };
-    return {
-      ALL: levelTotals.all,
-      Nho: countCog('Nho'),
-      Hieu: countCog('Hieu'),
-      VanDung: countCog('VanDung'),
-    };
-  }, [bank, level, levelTotals.all]);
 
   // Live instant search across the 575-question bank when user types in search box
   const trimmedSearch = searchQuery.trim().toLowerCase();
@@ -312,105 +222,149 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
   const survivalPoolSize = poolCounts.mcq + poolCounts.signs + poolCounts.communication;
 
   return (
-    <div className="flex-1 flex flex-col gap-5 sm:gap-6">
-      {/* Top Greeting Header & Compact Metrics Strip */}
-      <header className="flex flex-col xl:flex-row xl:items-end justify-between gap-4 pb-1">
-        <div>
-          <h1
-            className="font-display text-2xl sm:text-[28px] font-extrabold tracking-tight text-slate-900 leading-tight text-balance"
-            data-testid="lobby-greeting"
-          >
-            {getGreetingHeadline(studentProfile)}
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Chọn trình độ và chế độ luyện thi chuẩn ma trận Năng lực Ngoại ngữ A1 – A2.
-          </p>
-        </div>
-
-        {/* Clean compact metric strip (unboxed tabular figures with hairline dividers) */}
+    <div className="flex-1 flex flex-col gap-5">
+      {/* 1. Royal Blue -> Warm Cream Gold Hero Greeting Banner with 3 Glassmorphism Stat Pills */}
+      <header
+        data-testid="hero-greeting-banner"
+        className="relative overflow-hidden rounded-[22px] border border-amber-300/85 ring-1 ring-amber-200/50 px-5 sm:px-7 py-5 sm:py-6 shadow-[0_16px_38px_-14px_rgba(29,78,216,0.36)]"
+        style={{
+          background:
+            'linear-gradient(112deg, #1D4ED8 0%, #2563EB 44%, #3B82F6 68%, #93C5FD 84%, #FEF3C7 100%)',
+        }}
+      >
+        {/* Subtle decorative light sheen */}
         <div
-          className="bg-white border border-slate-200/90 rounded-2xl px-4 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-wrap items-center gap-x-5 gap-y-2 shrink-0"
-          data-testid="student-metrics-strip"
-        >
-          <div className="flex items-baseline gap-2">
-            <span className="text-xs font-medium text-slate-500">Tiến độ</span>
-            <span className="font-mono text-sm font-bold text-slate-900 tabular-nums">
-              {masteredCount}/{levelTotals.all} câu
-            </span>
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-20 -right-12 w-72 h-72 rounded-full bg-amber-100/45 blur-3xl"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-24 left-1/4 w-64 h-64 rounded-full bg-sky-300/20 blur-2xl"
+        />
+
+        <div className="relative z-10 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+          {/* Left Greeting Copy + Animated Learning Progress Bar */}
+          <div className="min-w-0 flex-1 max-w-xl">
+            <h1
+              className="font-display text-2xl sm:text-[28px] font-extrabold tracking-tight text-white leading-tight drop-shadow-[0_1px_2px_rgba(15,23,42,0.22)] text-balance"
+              data-testid="lobby-greeting"
+            >
+              {getGreetingHeadline(studentProfile)}
+            </h1>
+            <p className="text-sm font-medium text-blue-50/95 mt-1">
+              Chào mừng bạn đến với NLNN Arena
+            </p>
+
+            {/* Animated Progress Bar (0% -> actual% with traveling light sheen) */}
+            <div className="mt-3 max-w-md" data-testid="hero-progress-bar" data-progress-pct={progressPct}>
+              <div className="flex items-center justify-between text-[11px] font-semibold text-blue-50/95 mb-1">
+                <span>Tiến độ chinh phục ngân hàng {levelTotals.all} câu</span>
+                <span className="font-mono font-extrabold text-amber-200 tabular-nums">
+                  {animatedProgressPct}%
+                </span>
+              </div>
+              <div
+                className="h-2.5 w-full rounded-full bg-slate-950/25 border border-white/25 overflow-hidden p-[1px]"
+                role="progressbar"
+                aria-label="Tiến độ học tập NLNN Arena"
+                aria-valuenow={progressPct}
+                aria-valuemin={0}
+                aria-valuemax={100}
+              >
+                <div
+                  data-testid="hero-progress-fill"
+                  className="progress-shimmer-bar h-full rounded-full bg-gradient-to-r from-amber-300 via-yellow-200 to-emerald-300 shadow-[0_0_12px_rgba(251,191,36,0.75)] transition-[width] duration-1000 ease-out"
+                  style={{ width: `${animatedProgressPct}%` }}
+                />
+              </div>
+            </div>
           </div>
 
-          <div className="hidden sm:block w-px h-4 bg-slate-200" aria-hidden="true" />
+          {/* Right 3 Glassmorphism Stat Cards */}
+          <div
+            className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 shrink-0"
+            data-testid="student-metrics-strip"
+          >
+            <div className="rounded-2xl bg-slate-900/22 backdrop-blur-md border border-white/40 px-3.5 py-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.38)] flex sm:flex-col items-center sm:items-start justify-between gap-2">
+              <span className="text-[11px] font-semibold text-white/95 whitespace-nowrap">
+                Tiến độ
+              </span>
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-gradient-to-r from-amber-300 to-yellow-200 text-amber-950 font-mono text-xs font-extrabold tabular-nums shadow-xs whitespace-nowrap">
+                {masteredCount}/{levelTotals.all} câu
+              </span>
+            </div>
 
-          <div className="flex items-baseline gap-2">
-            <span className="text-xs font-medium text-slate-500">Độ chính xác</span>
-            <span className="font-mono text-sm font-bold text-emerald-700 tabular-nums">
-              {overallAccuracy}%
-            </span>
-          </div>
+            <div className="rounded-2xl bg-slate-900/22 backdrop-blur-md border border-white/40 px-3.5 py-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.38)] flex sm:flex-col items-center sm:items-start justify-between gap-2">
+              <span className="text-[11px] font-semibold text-white/95 whitespace-nowrap">
+                Độ chính xác
+              </span>
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-gradient-to-r from-amber-300 to-yellow-200 text-amber-950 font-mono text-xs font-extrabold tabular-nums shadow-xs whitespace-nowrap">
+                {overallAccuracy}%
+              </span>
+            </div>
 
-          <div className="hidden sm:block w-px h-4 bg-slate-200" aria-hidden="true" />
-
-          <div className="flex items-center gap-1.5">
-            <span className="text-xs font-medium text-slate-500">Chuỗi học</span>
-            <span className="inline-flex items-center gap-1 font-mono text-sm font-bold text-amber-600 tabular-nums">
-              <Flame className="w-3.5 h-3.5 text-amber-500 fill-amber-500/20" />
-              {progress.streakDays} ngày
-            </span>
+            <div className="rounded-2xl bg-slate-900/22 backdrop-blur-md border border-white/40 px-3.5 py-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.38)] flex sm:flex-col items-center sm:items-start justify-between gap-2">
+              <span className="text-[11px] font-semibold text-white/95 whitespace-nowrap">
+                Chuỗi học
+              </span>
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-orange-300 via-amber-300 to-yellow-200 text-amber-950 font-mono text-xs font-extrabold tabular-nums shadow-xs whitespace-nowrap">
+                <span aria-hidden="true">🔥</span>
+                <span>{progress.streakDays} ngày</span>
+              </span>
+            </div>
           </div>
         </div>
       </header>
 
-      {/* Filter & Search Bar (Segmented Level Controls + Cognitive Filters + Search) */}
+      {/* 2. Floating Level Cards + Rounded Search & 4 Cognitive Filter Buttons */}
       <section
-        className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col gap-3.5"
+        className="flex flex-col xl:flex-row xl:items-center justify-between gap-3"
         aria-label="Bộ lọc trình độ, mức độ nhận thức và tìm kiếm"
       >
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          {/* Level Segmented Buttons */}
-          <div
-            className="grid grid-cols-1 sm:grid-cols-2 lg:inline-flex gap-2 p-1 bg-slate-100/90 rounded-xl"
-            role="group"
-            aria-label="Chọn trình độ A1 hoặc A2"
+        {/* Left: 2 Elevated Level Cards (A1 Blue / A2 Amber) */}
+        <div
+          className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 shrink-0"
+          role="group"
+          aria-label="Chọn trình độ A1 hoặc A2"
+        >
+          <button
+            type="button"
+            aria-pressed={level === 'A1'}
+            onClick={() => onChangeLevel('A1')}
+            className={`min-h-[46px] px-4 py-2.5 rounded-2xl text-xs sm:text-[13.5px] font-bold inline-flex items-center justify-center gap-2.5 transition-all cursor-pointer whitespace-nowrap border ${
+              level === 'A1'
+                ? 'bg-white border-[#2563EB] ring-2 ring-blue-500/20 text-slate-900 shadow-[0_8px_18px_-8px_rgba(37,99,235,0.38)]'
+                : 'bg-white/80 border-slate-200/90 text-slate-600 hover:bg-white hover:border-blue-300 hover:text-slate-900 shadow-2xs'
+            }`}
           >
-            <button
-              type="button"
-              aria-pressed={level === 'A1'}
-              onClick={() => onChangeLevel('A1')}
-              className={`min-h-[42px] px-4 py-2 rounded-lg text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap ${
-                level === 'A1'
-                  ? 'bg-white text-slate-900 shadow-xs ring-1 ring-blue-600/20'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <span
-                className="w-2.5 h-2.5 rounded-xs shrink-0"
-                style={{ backgroundColor: '#2563EB' }}
-                aria-hidden="true"
-              />
-              <span>Bậc A1 — {levelTotals.A1} câu hỏi</span>
-            </button>
+            <span
+              className="w-3 h-3 rounded-[4px] bg-[#2563EB] shadow-[0_0_0_2px_rgba(37,99,235,0.18)] shrink-0"
+              aria-hidden="true"
+            />
+            <span>Bậc A1 — {levelTotals.A1} câu hỏi</span>
+          </button>
 
-            <button
-              type="button"
-              aria-pressed={level === 'A2'}
-              onClick={() => onChangeLevel('A2')}
-              className={`min-h-[42px] px-4 py-2 rounded-lg text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap ${
-                level === 'A2'
-                  ? 'bg-white text-slate-900 shadow-xs ring-1 ring-amber-600/25'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <span
-                className="w-2.5 h-2.5 rounded-xs shrink-0"
-                style={{ backgroundColor: '#D97706' }}
-                aria-hidden="true"
-              />
-              <span>Bậc A2 — {levelTotals.A2} câu hỏi</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            aria-pressed={level === 'A2'}
+            onClick={() => onChangeLevel('A2')}
+            className={`min-h-[46px] px-4 py-2.5 rounded-2xl text-xs sm:text-[13.5px] font-bold inline-flex items-center justify-center gap-2.5 transition-all cursor-pointer whitespace-nowrap border ${
+              level === 'A2'
+                ? 'bg-white border-[#D97706] ring-2 ring-amber-500/20 text-slate-900 shadow-[0_8px_18px_-8px_rgba(217,119,6,0.36)]'
+                : 'bg-white/80 border-slate-200/90 text-slate-600 hover:bg-white hover:border-amber-300 hover:text-slate-900 shadow-2xs'
+            }`}
+          >
+            <span
+              className="w-3 h-3 rounded-[4px] bg-[#D97706] shadow-[0_0_0_2px_rgba(217,119,6,0.2)] shrink-0"
+              aria-hidden="true"
+            />
+            <span>Bậc A2 — {levelTotals.A2} câu hỏi</span>
+          </button>
+        </div>
 
-          {/* Search Input */}
-          <div className="relative w-full lg:w-72 shrink-0">
+        {/* Right: Rounded Search Box + 4 Cognitive Level Filters */}
+        <div className="flex flex-col md:flex-row md:items-center gap-2.5 flex-1 xl:justify-end">
+          <div className="relative flex-1 xl:max-w-[260px]">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
@@ -418,23 +372,20 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
               onChange={(e) => onChangeSearchQuery(e.target.value)}
               placeholder="Tìm kiếm từ khóa, dạng bài..."
               aria-label="Tìm kiếm từ khóa, dạng bài trong ngân hàng 575 câu hỏi"
-              className="w-full min-h-[42px] pl-10 pr-9 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-[#1D4ED8] focus:outline-none text-sm text-slate-900 placeholder:text-slate-400 transition-colors"
+              className="w-full min-h-[44px] pl-10 pr-9 py-2 rounded-full border border-slate-200/90 bg-white/95 focus:bg-white focus:border-[#2563EB] focus:ring-2 focus:ring-blue-500/15 focus:outline-none text-sm text-slate-900 placeholder:text-slate-400 shadow-2xs transition-all"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => onChangeSearchQuery('')}
                 aria-label="Xóa từ khóa tìm kiếm"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-md text-slate-400 hover:text-slate-700 flex items-center justify-center cursor-pointer"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             )}
           </div>
-        </div>
 
-        {/* Cognitive Filter Row */}
-        <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div
             className="inline-flex flex-wrap items-center gap-1.5"
             role="group"
@@ -445,17 +396,17 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
               const label =
                 opt === 'ALL'
                   ? `Tất cả (${levelTotals.all})`
-                  : `${COGNITIVE_FILTER_LABELS[opt]} (${cognitiveCounts[opt]})`;
+                  : COGNITIVE_FILTER_LABELS[opt];
               return (
                 <button
                   key={opt}
                   type="button"
                   aria-pressed={active}
                   onClick={() => onChangeCognitive(opt)}
-                  className={`min-h-[36px] px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap border ${
+                  className={`min-h-[40px] px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer whitespace-nowrap border ${
                     active
-                      ? 'bg-[#1D4ED8] border-[#1D4ED8] text-white'
-                      : 'bg-white border-slate-200 text-slate-600 hover:text-slate-900 hover:border-slate-300'
+                      ? 'bg-gradient-to-r from-[#2563EB] to-[#1D4ED8] border-[#1D4ED8] text-white shadow-[0_6px_14px_-4px_rgba(29,78,216,0.45)]'
+                      : 'bg-white/90 border-slate-200/90 text-slate-600 hover:text-[#1D4ED8] hover:border-blue-300 hover:bg-blue-50/50'
                   }`}
                 >
                   {label}
@@ -463,21 +414,13 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
               );
             })}
           </div>
-
-          <div className="text-xs text-slate-500 font-mono tabular-nums">
-            Đang chọn:{' '}
-            <span className="font-semibold text-slate-800">
-              {poolCounts.mcq + poolCounts.signs + poolCounts.communication + poolCounts.scramble} câu
-            </span>{' '}
-            ({level} · {COGNITIVE_FILTER_LABELS[cognitiveFilter]})
-          </div>
         </div>
       </section>
 
       {/* Instant Search Preview Drawer (when user searches from Arena) */}
       {trimmedSearch && (
         <section
-          className="bg-white border border-blue-200 rounded-2xl p-4 sm:p-5 shadow-xs space-y-3"
+          className="bg-white/95 backdrop-blur-md border border-blue-200 rounded-2xl p-4 sm:p-5 shadow-[0_8px_24px_-10px_rgba(37,99,235,0.16)] space-y-3"
           data-testid="arena-search-results"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -524,7 +467,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                     type="button"
                     onClick={() => speakEnglish(item.spoken, false, true)}
                     aria-label={`Nghe phát âm ${item.title}`}
-                    className="w-9 h-9 rounded-lg border border-slate-200 bg-slate-50 hover:bg-blue-50 text-[#1D4ED8] flex items-center justify-center shrink-0 cursor-pointer"
+                    className="w-9 h-9 rounded-xl border border-slate-200 bg-slate-50 hover:bg-blue-50 text-[#1D4ED8] flex items-center justify-center shrink-0 cursor-pointer"
                   >
                     <Volume2 className="w-4 h-4" />
                   </button>
@@ -535,129 +478,124 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
         </section>
       )}
 
-      {/* 6-Mode Bento Grid (3 columns x 2 rows on xl desktop) */}
+      {/* 3. 6-Mode 3D Tactile Bento Grid (3 columns x 2 rows on xl desktop) */}
       <section
         className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"
         aria-label="6 chế độ luyện thi và mini-game"
         data-testid="bento-modes-grid"
       >
-        {/* Card 01: Đấu trí với Boss (Grammar Boss Battle) */}
+        {/* Card 01: 01. ĐẤU TRÍ VỚI BOSS */}
         <article
-          className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:border-blue-300 hover:shadow-[0_6px_16px_rgba(15,23,42,0.05)] transition-all flex flex-col justify-between gap-4"
+          className="animate-stagger-card bg-white/95 border border-white/90 ring-1 ring-slate-200/80 rounded-2xl p-5 shadow-[0_8px_24px_-12px_rgba(15,23,42,0.1)] hover:-translate-y-1 hover:ring-rose-300/80 hover:shadow-[0_18px_36px_-14px_rgba(244,63,94,0.2)] transition-all duration-200 flex flex-col justify-between gap-4"
+          style={{ animationDelay: '0ms' }}
+          data-stagger-index={0}
           data-testid="card-boss-battle"
         >
           <div className="space-y-3">
-            <div className="flex items-start justify-between gap-3">
-              <AcademicModeEmblem mode="bossBattle" />
-              <div className="text-right text-[11px] font-mono tabular-nums text-slate-500">
-                <div className="inline-flex items-center gap-1">
-                  <Trophy className="w-3.5 h-3.5 text-amber-500" />
-                  <span>Kỷ lục {level}</span>
+            <div className="flex items-start gap-3.5">
+              <ModeIcon3D mode="bossBattle" />
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <RecordBadge level={level} score={bestBoss} />
                 </div>
-                <div className="font-bold text-slate-900 text-xs mt-0.5">{bestBoss}</div>
+                <h2 className="font-display text-[16px] font-extrabold text-slate-900 leading-snug tracking-tight">
+                  01. ĐẤU TRÍ VỚI BOSS
+                </h2>
+                <div className="text-[11.5px] text-slate-500 font-medium leading-snug">
+                  Part III · Ngữ pháp &amp; Từ vựng · {poolCounts.mcq} câu
+                </div>
               </div>
             </div>
 
-            <div>
-              <div className="text-xs text-slate-500 font-medium">
-                Part III · Ngữ pháp &amp; Từ vựng · {poolCounts.mcq} câu
-              </div>
-              <h2 className="font-display text-[17px] font-bold text-slate-900 mt-1 leading-snug">
-                01. ĐẤU TRÍ VỚI BOSS
-              </h2>
-              <p className="text-[13px] text-slate-600 leading-relaxed mt-1.5">
-                Đấu đối kháng 1v1 với Boss Ngữ pháp — trả lời nhanh tung đòn chí mạng!
-              </p>
-            </div>
+            <p className="text-[13px] text-slate-600 leading-relaxed">
+              Đấu đối kháng 1v1 với Boss Ngữ pháp — trả lời nhanh tung đòn chí mạng!
+            </p>
           </div>
 
-          <div className="pt-3 border-t border-slate-100">
-            <button
-              type="button"
-              data-start="true"
-              disabled={poolCounts.mcq === 0}
-              onClick={() => onStartMode('bossBattle')}
-              className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-[#1D4ED8] hover:bg-blue-800 text-white text-xs sm:text-[13px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-45 whitespace-nowrap"
-            >
-              <span>Khiêu chiến Boss ⚔️</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            data-start="true"
+            disabled={poolCounts.mcq === 0}
+            onClick={() => onStartMode('bossBattle')}
+            className="btn-3d btn-3d-boss w-full min-h-[44px] px-4 py-2.5 rounded-xl text-white text-[13.5px] font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-45 whitespace-nowrap"
+          >
+            <span>Khiêu chiến Boss ⚔️</span>
+          </button>
         </article>
 
-        {/* Card 02: Đố vui tốc độ */}
-        <article className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:border-amber-300 hover:shadow-[0_6px_16px_rgba(15,23,42,0.05)] transition-all flex flex-col justify-between gap-4">
+        {/* Card 02: 02. ĐỐ VUI TỐC ĐỘ */}
+        <article
+          className="animate-stagger-card bg-white/95 border border-white/90 ring-1 ring-slate-200/80 rounded-2xl p-5 shadow-[0_8px_24px_-12px_rgba(15,23,42,0.1)] hover:-translate-y-1 hover:ring-blue-300/80 hover:shadow-[0_18px_36px_-14px_rgba(37,99,235,0.2)] transition-all duration-200 flex flex-col justify-between gap-4"
+          style={{ animationDelay: '60ms' }}
+          data-stagger-index={1}
+          data-testid="card-speed-quiz"
+        >
           <div className="space-y-3">
-            <div className="flex items-start justify-between gap-3">
-              <AcademicModeEmblem mode="speedQuiz" />
-              <div className="text-right text-[11px] font-mono tabular-nums text-slate-500">
-                <div className="inline-flex items-center gap-1">
-                  <Trophy className="w-3.5 h-3.5 text-amber-500" />
-                  <span>Kỷ lục {level}</span>
+            <div className="flex items-start gap-3.5">
+              <ModeIcon3D mode="speedQuiz" />
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <RecordBadge level={level} score={bestSpeed} />
                 </div>
-                <div className="font-bold text-slate-900 text-xs mt-0.5">{bestSpeed}</div>
+                <h2 className="font-display text-[16px] font-extrabold text-slate-900 leading-snug tracking-tight">
+                  02. ĐỐ VUI TỐC ĐỘ
+                </h2>
+                <div className="text-[11.5px] text-slate-500 font-medium leading-snug">
+                  Trắc nghiệm 12s/câu · {Math.min(15, poolCounts.mcq)} câu/lượt
+                </div>
               </div>
             </div>
 
-            <div>
-              <div className="text-xs text-slate-500 font-medium">
-                Trắc nghiệm phản xạ 12s/câu · {Math.min(15, poolCounts.mcq)} câu/lượt
-              </div>
-              <h2 className="font-display text-[17px] font-bold text-slate-900 mt-1 leading-snug">
-                02. Đố vui tốc độ
-              </h2>
-              <p className="text-[13px] text-slate-600 leading-relaxed mt-1.5">
-                Rèn phản xạ chọn đáp án chính xác dưới áp lực đếm ngược 12 giây mỗi câu, càng nhanh điểm càng cao.
-              </p>
-            </div>
+            <p className="text-[13px] text-slate-600 leading-relaxed">
+              Rèn phản xạ chọn đáp án chính xác dưới áp lực đếm ngược 12 giây mỗi câu, càng nhanh điểm càng cao.
+            </p>
           </div>
 
-          <div className="pt-3 border-t border-slate-100">
-            <button
-              type="button"
-              disabled={poolCounts.mcq === 0}
-              onClick={() => onStartMode('speedQuiz')}
-              className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-[13px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-45 whitespace-nowrap"
-            >
-              <span>Vào phòng thi</span>
-              <Zap className="w-4 h-4 text-amber-400" />
-            </button>
-          </div>
+          <button
+            type="button"
+            disabled={poolCounts.mcq === 0}
+            onClick={() => onStartMode('speedQuiz')}
+            className="btn-3d btn-3d-blue w-full min-h-[44px] px-4 py-2.5 rounded-xl text-white text-[13.5px] font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-45 whitespace-nowrap"
+          >
+            <span>Vào phòng thi ⚡</span>
+          </button>
         </article>
 
-        {/* Card 03: Nối cặp nhanh */}
-        <article className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:border-emerald-300 hover:shadow-[0_6px_16px_rgba(15,23,42,0.05)] transition-all flex flex-col justify-between gap-4">
+        {/* Card 03: 03. NỐI CẶP NHANH */}
+        <article
+          className="animate-stagger-card bg-white/95 border border-white/90 ring-1 ring-slate-200/80 rounded-2xl p-5 shadow-[0_8px_24px_-12px_rgba(15,23,42,0.1)] hover:-translate-y-1 hover:ring-emerald-300/80 hover:shadow-[0_18px_36px_-14px_rgba(16,185,129,0.2)] transition-all duration-200 flex flex-col justify-between gap-4"
+          style={{ animationDelay: '120ms' }}
+          data-stagger-index={2}
+          data-testid="card-fast-match"
+        >
           <div className="space-y-3">
-            <div className="flex items-start justify-between gap-3">
-              <AcademicModeEmblem mode="fastMatch" />
-              <div className="text-right text-[11px] font-mono tabular-nums text-slate-500">
-                <div className="inline-flex items-center gap-1">
-                  <Trophy className="w-3.5 h-3.5 text-amber-500" />
-                  <span>Kỷ lục {level}</span>
+            <div className="flex items-start gap-3.5">
+              <ModeIcon3D mode="fastMatch" />
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <RecordBadge level={level} score={bestMatch} />
                 </div>
-                <div className="font-bold text-slate-900 text-xs mt-0.5">{bestMatch}</div>
+                <h2 className="font-display text-[16px] font-extrabold text-slate-900 leading-snug tracking-tight">
+                  03. NỐI CẶP NHANH
+                </h2>
+                <div className="text-[11.5px] text-slate-500 font-medium leading-snug">
+                  Part II &amp; VI-VII · {combinedMatchTotal} cặp
+                </div>
               </div>
             </div>
 
-            <div>
-              <div className="text-xs text-slate-500 font-medium">
-                Part II &amp; VI-VII · Biển báo &amp; Giao tiếp · {combinedMatchTotal} cặp
-              </div>
-              <h2 className="font-display text-[17px] font-bold text-slate-900 mt-1 leading-snug">
-                03. Nối cặp nhanh
-              </h2>
-              <p className="text-[13px] text-slate-600 leading-relaxed mt-1.5">
-                Ghép biển báo thông báo hoặc 5 cặp hội thoại giao tiếp trong 45 giây kèm phát âm tiếng Anh chuẩn.
-              </p>
-            </div>
+            <p className="text-[13px] text-slate-600 leading-relaxed">
+              Ghép biển báo thông báo hoặc 5 cặp hội thoại giao tiếp trong 45 giây kèm phát âm tiếng Anh chuẩn.
+            </p>
 
-            <div className="inline-flex p-0.5 bg-slate-100 rounded-lg" role="group" aria-label="Chủ đề nối cặp">
+            <div className="inline-flex p-0.5 bg-slate-100/90 rounded-lg border border-slate-200/70" role="group" aria-label="Chủ đề nối cặp">
               <button
                 type="button"
                 aria-pressed={matchSubMode === 'signs'}
                 onClick={() => onChangeMatchSubMode('signs')}
                 className={`px-2.5 py-1 text-[11.5px] font-semibold rounded-md cursor-pointer transition-colors whitespace-nowrap ${
                   matchSubMode === 'signs'
-                    ? 'bg-white text-slate-900 shadow-xs'
+                    ? 'bg-white text-emerald-800 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -669,7 +607,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                 onClick={() => onChangeMatchSubMode('communication')}
                 className={`px-2.5 py-1 text-[11.5px] font-semibold rounded-md cursor-pointer transition-colors whitespace-nowrap ${
                   matchSubMode === 'communication'
-                    ? 'bg-white text-slate-900 shadow-xs'
+                    ? 'bg-white text-emerald-800 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -686,175 +624,166 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
             )}
           </div>
 
-          <div className="pt-3 border-t border-slate-100">
-            <button
-              type="button"
-              disabled={activeMatchCount === 0}
-              onClick={() => onStartMode('fastMatch', matchSubMode)}
-              className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-[13px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-45 whitespace-nowrap"
-            >
-              <span>Ghép cặp nhanh</span>
-              <ArrowLeftRight className="w-4 h-4 text-emerald-400" />
-            </button>
-          </div>
+          <button
+            type="button"
+            disabled={activeMatchCount === 0}
+            onClick={() => onStartMode('fastMatch', matchSubMode)}
+            className="btn-3d btn-3d-emerald w-full min-h-[44px] px-4 py-2.5 rounded-xl text-white text-[13.5px] font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-45 whitespace-nowrap"
+          >
+            <span>Ghép cặp nhanh ⇄</span>
+          </button>
         </article>
 
-        {/* Card 04: Xếp câu tốc độ */}
-        <article className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:border-indigo-300 hover:shadow-[0_6px_16px_rgba(15,23,42,0.05)] transition-all flex flex-col justify-between gap-4">
-          <div className="space-y-3">
-            <div className="flex items-start justify-between gap-3">
-              <AcademicModeEmblem mode="scramble" />
-              <div className="text-right text-[11px] font-mono tabular-nums text-slate-500">
-                <div className="inline-flex items-center gap-1">
-                  <Trophy className="w-3.5 h-3.5 text-amber-500" />
-                  <span>Kỷ lục {level}</span>
-                </div>
-                <div className="font-bold text-slate-900 text-xs mt-0.5">{bestScramble}</div>
-              </div>
-            </div>
-
-            <div>
-              <div className="text-xs text-slate-500 font-medium">
-                Part VII-VIII · Viết câu &amp; Cấu trúc · {poolCounts.scramble} câu
-              </div>
-              <h2 className="font-display text-[17px] font-bold text-slate-900 mt-1 leading-snug">
-                04. Xếp câu tốc độ
-              </h2>
-              <p className="text-[13px] text-slate-600 leading-relaxed mt-1.5">
-                Luyện ghép các thẻ từ bị xáo trộn thành câu tiếng Anh hoàn chỉnh chuẩn ngữ pháp trước khi hết giờ.
-              </p>
-            </div>
-          </div>
-
-          <div className="pt-3 border-t border-slate-100">
-            <button
-              type="button"
-              disabled={poolCounts.scramble === 0}
-              onClick={() => onStartMode('scramble')}
-              className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-[13px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-45 whitespace-nowrap"
-            >
-              <span>Xây dựng câu</span>
-              <PenLine className="w-4 h-4 text-indigo-300" />
-            </button>
-          </div>
-        </article>
-
-        {/* Card 05 (MỚI): Thi thử chuẩn cấu trúc */}
+        {/* Card 04: 04. XẾP CÂU TỐC ĐỘ */}
         <article
-          className="bg-white border border-blue-200/90 rounded-2xl p-5 shadow-[0_1px_3px_rgba(29,78,216,0.06)] hover:border-[#1D4ED8] hover:shadow-[0_6px_18px_rgba(29,78,216,0.08)] transition-all flex flex-col justify-between gap-4"
+          className="animate-stagger-card bg-white/95 border border-white/90 ring-1 ring-slate-200/80 rounded-2xl p-5 shadow-[0_8px_24px_-12px_rgba(15,23,42,0.1)] hover:-translate-y-1 hover:ring-indigo-300/80 hover:shadow-[0_18px_36px_-14px_rgba(99,102,241,0.2)] transition-all duration-200 flex flex-col justify-between gap-4"
+          style={{ animationDelay: '180ms' }}
+          data-stagger-index={3}
+          data-testid="card-scramble"
+        >
+          <div className="space-y-3">
+            <div className="flex items-start gap-3.5">
+              <ModeIcon3D mode="scramble" />
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <RecordBadge level={level} score={bestScramble} />
+                </div>
+                <h2 className="font-display text-[16px] font-extrabold text-slate-900 leading-snug tracking-tight">
+                  04. XẾP CÂU TỐC ĐỘ
+                </h2>
+                <div className="text-[11.5px] text-slate-500 font-medium leading-snug">
+                  Part VII-VIII · Viết câu · {poolCounts.scramble} câu
+                </div>
+              </div>
+            </div>
+
+            <p className="text-[13px] text-slate-600 leading-relaxed">
+              Luyện ghép các thẻ từ bị xáo trộn thành câu tiếng Anh hoàn chỉnh chuẩn ngữ pháp trước khi hết giờ.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            disabled={poolCounts.scramble === 0}
+            onClick={() => onStartMode('scramble')}
+            className="btn-3d btn-3d-indigo w-full min-h-[44px] px-4 py-2.5 rounded-xl text-white text-[13.5px] font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-45 whitespace-nowrap"
+          >
+            <span>Xây dựng câu ✍️</span>
+          </button>
+        </article>
+
+        {/* Card 05: 05. THI THỬ CHUẨN CẤU TRÚC */}
+        <article
+          className="animate-stagger-card bg-white/95 border border-amber-200/90 ring-1 ring-amber-200/70 rounded-2xl p-5 shadow-[0_8px_24px_-12px_rgba(217,119,6,0.16)] hover:-translate-y-1 hover:ring-amber-400/80 hover:shadow-[0_18px_36px_-14px_rgba(245,158,11,0.24)] transition-all duration-200 flex flex-col justify-between gap-4"
+          style={{ animationDelay: '240ms' }}
+          data-stagger-index={4}
           data-testid="card-mock-exam"
         >
           <div className="space-y-3">
-            <div className="flex items-start justify-between gap-3">
-              <AcademicModeEmblem mode="mockExam" />
-              <div className="text-right text-[11px] font-mono tabular-nums text-slate-500">
-                <div className="text-[#1D4ED8] font-sans font-bold">Mới · Thang 10</div>
-                <div className="font-bold text-slate-900 text-xs mt-0.5">
-                  {bestMock10 ? `Cao nhất: ${bestMock10}/10` : '50 câu · 60 phút'}
+            <div className="flex items-start gap-3.5">
+              <ModeIcon3D mode="mockExam" />
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-gradient-to-r from-amber-200/90 to-yellow-100 border border-amber-300 text-[10px] font-extrabold tracking-wide text-amber-950 whitespace-nowrap">
+                    CHUẨN ĐỀ THI · MỚI
+                  </span>
+                </div>
+                <h2 className="font-display text-[16px] font-extrabold text-slate-900 leading-snug tracking-tight">
+                  05. THI THỬ CHUẨN CẤU TRÚC
+                </h2>
+                <div
+                  className="text-[11.5px] text-slate-600 font-semibold leading-snug font-mono tabular-nums"
+                  data-testid="card-mock-exam-meta"
+                >
+                  {mockSpec.summaryLine}
+                  {bestMock10 ? ` · Cao nhất: ${bestMock10}/10` : ''}
                 </div>
               </div>
             </div>
 
-            <div>
-              <div className="text-xs text-slate-500 font-medium">
-                50 câu · 60 phút · Chuẩn ma trận đề thi {level}
-              </div>
-              <h2 className="font-display text-[17px] font-bold text-slate-900 mt-1 leading-snug">
-                05. Thi thử chuẩn cấu trúc
-              </h2>
-              <p className="text-[13px] text-slate-600 leading-relaxed mt-1.5">
-                Mô phỏng đầy đủ 4 phần thi (Biển báo, Ngữ pháp, Giao tiếp, Viết câu), đồng hồ 60 phút, chấm thang 10 và đánh giá Đạt/Chưa đạt.
-              </p>
-            </div>
+            <p className="text-[13px] text-slate-600 leading-relaxed">
+              {level === 'A1'
+                ? 'Đề chuẩn bậc A1 gồm đủ 7 Part (Listening, Biển báo, Ngữ pháp, Đọc hiểu 3–4, Giao tiếp, Viết câu), đồng giá 0,2đ/câu trên thang 10.'
+                : 'Đề chuẩn bậc A2 gồm đủ 8 Part (Listening, Biển báo, 30 câu Ngữ pháp, Đọc hiểu 3–4, Giao tiếp 1–2, 10 câu Viết), chấm trọng số thang 10.'}
+            </p>
           </div>
 
-          <div className="pt-3 border-t border-slate-100">
-            <button
-              type="button"
-              onClick={() => onStartMode('mockExam')}
-              className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-[#1D4ED8] hover:bg-blue-800 text-white text-xs sm:text-[13px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors whitespace-nowrap"
-            >
-              <FileText className="w-4 h-4" />
-              <span>Làm đề thi thử</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => onStartMode('mockExam')}
+            className="btn-3d btn-3d-amber w-full min-h-[44px] px-4 py-2.5 rounded-xl text-amber-950 text-[13.5px] font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+          >
+            <span>Làm đề thi thử 📝</span>
+          </button>
         </article>
 
-        {/* Card 06 (MỚI): Thử thách sinh tồn */}
+        {/* Card 06: 06. THỬ THÁCH SINH TỒN */}
         <article
-          className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:border-rose-300 hover:shadow-[0_6px_16px_rgba(15,23,42,0.05)] transition-all flex flex-col justify-between gap-4"
+          className="animate-stagger-card bg-white/95 border border-white/90 ring-1 ring-slate-200/80 rounded-2xl p-5 shadow-[0_8px_24px_-12px_rgba(15,23,42,0.1)] hover:-translate-y-1 hover:ring-orange-300/80 hover:shadow-[0_18px_36px_-14px_rgba(234,88,12,0.2)] transition-all duration-200 flex flex-col justify-between gap-4"
+          style={{ animationDelay: '300ms' }}
+          data-stagger-index={5}
           data-testid="card-survival"
         >
           <div className="space-y-3">
-            <div className="flex items-start justify-between gap-3">
-              <AcademicModeEmblem mode="survival" />
-              <div className="text-right text-[11px] font-mono tabular-nums text-slate-500">
-                <div className="text-rose-600 font-sans font-bold">Mới · 3 mạng</div>
-                <div className="font-bold text-slate-900 text-xs mt-0.5">
-                  {bestSurvival > 0 ? `Top ${level}: ${bestSurvival}` : `${survivalPoolSize} câu nguồn`}
+            <div className="flex items-start gap-3.5">
+              <ModeIcon3D mode="survival" />
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <RecordBadge level={level} score={bestSurvival} />
+                </div>
+                <h2 className="font-display text-[16px] font-extrabold text-slate-900 leading-snug tracking-tight">
+                  06. THỬ THÁCH SINH TỒN
+                </h2>
+                <div className="text-[11.5px] text-slate-500 font-medium leading-snug">
+                  Survival · 3 mạng · {survivalPoolSize} câu nguồn
                 </div>
               </div>
             </div>
 
-            <div>
-              <div className="text-xs text-slate-500 font-medium">
-                Survival Challenge · Không giới hạn · Tăng tốc
-              </div>
-              <h2 className="font-display text-[17px] font-bold text-slate-900 mt-1 leading-snug">
-                06. Thử thách sinh tồn
-              </h2>
-              <p className="text-[13px] text-slate-600 leading-relaxed mt-1.5">
-                Trả lời liên tục không giới hạn số câu với 3 mạng, thời gian rút ngắn dần theo chuỗi combo để đua top bảng xếp hạng.
-              </p>
-            </div>
+            <p className="text-[13px] text-slate-600 leading-relaxed">
+              Trả lời liên tục không giới hạn số câu với 3 mạng, thời gian rút ngắn dần theo chuỗi combo để đua top bảng xếp hạng.
+            </p>
           </div>
 
-          <div className="pt-3 border-t border-slate-100">
-            <button
-              type="button"
-              disabled={survivalPoolSize === 0}
-              onClick={() => onStartMode('survival')}
-              className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-[13px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-45 whitespace-nowrap"
-            >
-              <Flame className="w-4 h-4 text-rose-400" />
-              <span>Thử thách ngay</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            disabled={survivalPoolSize === 0}
+            onClick={() => onStartMode('survival')}
+            className="btn-3d btn-3d-fire w-full min-h-[44px] px-4 py-2.5 rounded-xl text-white text-[13.5px] font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-45 whitespace-nowrap"
+          >
+            <span>Thử thách ngay 🔥</span>
+          </button>
         </article>
       </section>
 
-      {/* Keyboard Shortcuts Footer */}
-      <footer className="mt-auto pt-3 border-t border-slate-200/70 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span>
-            <kbd className="font-mono font-semibold text-slate-700 bg-white border border-slate-200 rounded px-1.5 py-0.5 text-[11px]">
-              Enter
-            </kbd>{' '}
-            Tiếp tục
+      {/* 4. Compact 3D Keycap Keyboard Shortcuts Footer */}
+      <footer
+        className="mt-auto pt-3 border-t border-blue-100/90 flex flex-wrap items-center justify-between gap-2.5 text-xs text-slate-500"
+        data-testid="shortcuts-footer"
+      >
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <span className="inline-flex items-center gap-1.5">
+            <kbd className="kbd-3d">Enter</kbd>
+            <span>Tiếp tục</span>
           </span>
-          <span aria-hidden="true">·</span>
-          <span>
-            <kbd className="font-mono font-semibold text-slate-700 bg-white border border-slate-200 rounded px-1.5 py-0.5 text-[11px]">
-              A/B/C/D
-            </kbd>{' '}
-            Đáp án
+          <span aria-hidden="true" className="text-slate-300">·</span>
+          <span className="inline-flex items-center gap-1.5">
+            <kbd className="kbd-3d">A/B/C/D</kbd>
+            <span>Đáp án</span>
           </span>
-          <span aria-hidden="true">·</span>
-          <span>
-            <kbd className="font-mono font-semibold text-slate-700 bg-white border border-slate-200 rounded px-1.5 py-0.5 text-[11px]">
-              M
-            </kbd>{' '}
-            Nghe phát âm
+          <span aria-hidden="true" className="text-slate-300">·</span>
+          <span className="inline-flex items-center gap-1.5">
+            <kbd className="kbd-3d">M</kbd>
+            <span>Nghe phát âm</span>
           </span>
-          <span aria-hidden="true">·</span>
-          <span>
-            <kbd className="font-mono font-semibold text-slate-700 bg-white border border-slate-200 rounded px-1.5 py-0.5 text-[11px]">
-              Esc
-            </kbd>{' '}
-            Tạm dừng
+          <span aria-hidden="true" className="text-slate-300">·</span>
+          <span className="inline-flex items-center gap-1.5">
+            <kbd className="kbd-3d">Esc</kbd>
+            <span>Tạm dừng</span>
           </span>
         </div>
-        <div className="font-mono text-[11px] text-slate-400 tabular-nums">
+
+        <div className="font-mono text-[11px] font-medium text-slate-400 tabular-nums">
           Ngân hàng chuẩn: {levelTotals.A1} A1 + {levelTotals.A2} A2 = {levelTotals.all} câu
         </div>
       </footer>

@@ -7,8 +7,10 @@ import {
   ExamLevel,
   McqQuestion,
 } from '../../types/game';
+import { FloatingPopupSpec, isComboFireActive } from '../../game/animations';
 import { calculateSpeedQuizScore, formatPromptForSpeech, shuffleArray } from '../../game/engine';
 import { playCorrectSfx, playWrongSfx, speakEnglish, stopSpeech } from '../../game/sound';
+import { FloatingPopupLayer } from '../FloatingPopupLayer';
 import { GameHud } from '../GameHud';
 
 interface SpeedQuizGameProps {
@@ -266,7 +268,56 @@ export const SpeedQuizGame: React.FC<SpeedQuizGameProps> = ({
           </div>
         </div>
 
-        <section className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-8 shadow-xs">
+        <section
+          key={`sq-card-${currentIdx}-${feedback ? feedback.status : 'idle'}`}
+          data-feedback-flash={
+            feedback
+              ? feedback.status === 'correct'
+                ? 'success'
+                : 'error'
+              : 'idle'
+          }
+          className={`relative bg-white border-2 rounded-2xl p-5 sm:p-8 shadow-xs transition-colors ${
+            feedback?.status === 'correct'
+              ? 'border-emerald-400 animate-card-flash-success'
+              : feedback
+              ? 'border-red-400 animate-card-shake-error'
+              : 'border-slate-200'
+          }`}
+        >
+          <FloatingPopupLayer
+            items={
+              feedback
+                ? feedback.status === 'correct'
+                  ? ([
+                      {
+                        id: `sq-pts-${currentIdx}`,
+                        text: `+${feedback.earnedPoints} điểm`,
+                        tone: 'score',
+                        align: 'center',
+                      },
+                      ...(isComboFireActive(combo)
+                        ? [
+                            {
+                              id: `sq-combo-${currentIdx}`,
+                              text: `🔥 COMBO x${combo}!`,
+                              tone: 'combo' as const,
+                              align: 'center' as const,
+                            },
+                          ]
+                        : []),
+                    ] as FloatingPopupSpec[])
+                  : [
+                      {
+                        id: `sq-err-${currentIdx}`,
+                        text: feedback.status === 'timeout' ? 'HẾT GIỜ!' : 'CHƯA CHÍNH XÁC!',
+                        tone: 'danger',
+                        align: 'center',
+                      },
+                    ]
+                : []
+            }
+          />
           <div className="flex items-start justify-between gap-3 mb-6">
             <h2 className="font-display text-xl sm:text-2xl font-bold text-slate-900 leading-snug text-balance">
               {promptParts.length > 1 ? (

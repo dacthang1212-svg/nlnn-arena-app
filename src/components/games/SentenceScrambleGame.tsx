@@ -23,7 +23,9 @@ import {
   tokenizeSentence,
   WordTile,
 } from '../../game/engine';
+import { FloatingPopupSpec, isComboFireActive } from '../../game/animations';
 import { playClickSfx, playCorrectSfx, playWrongSfx, speakEnglish, stopSpeech } from '../../game/sound';
+import { FloatingPopupLayer } from '../FloatingPopupLayer';
 import { GameHud } from '../GameHud';
 
 interface SentenceScrambleGameProps {
@@ -355,7 +357,55 @@ export const SentenceScrambleGame: React.FC<SentenceScrambleGameProps> = ({
           </div>
         </div>
 
-        <section className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-7 shadow-xs">
+        <section
+          data-feedback-flash={
+            wrongShake || feedback?.status === 'timeout'
+              ? 'error'
+              : feedback?.status === 'correct'
+              ? 'success'
+              : 'idle'
+          }
+          className={`relative bg-white border-2 rounded-2xl p-5 sm:p-7 shadow-xs transition-colors ${
+            wrongShake || feedback?.status === 'timeout'
+              ? 'border-red-400 animate-card-shake-error'
+              : feedback?.status === 'correct'
+              ? 'border-emerald-400 animate-card-flash-success'
+              : 'border-slate-200'
+          }`}
+        >
+          <FloatingPopupLayer
+            items={
+              feedback?.status === 'correct'
+                ? ([
+                    {
+                      id: `scr-pts-${currentIdx}`,
+                      text: `+${feedback.earnedPoints} điểm`,
+                      tone: 'score',
+                      align: 'center',
+                    },
+                    ...(isComboFireActive(combo)
+                      ? [
+                          {
+                            id: `scr-combo-${currentIdx}`,
+                            text: `🔥 COMBO x${combo}!`,
+                            tone: 'combo' as const,
+                            align: 'center' as const,
+                          },
+                        ]
+                      : []),
+                  ] as FloatingPopupSpec[])
+                : feedback?.status === 'timeout'
+                ? [
+                    {
+                      id: `scr-to-${currentIdx}`,
+                      text: 'HẾT GIỜ!',
+                      tone: 'danger',
+                      align: 'center',
+                    },
+                  ]
+                : []
+            }
+          />
           <div className="mb-5 flex items-start justify-between gap-3">
             <div>
               <div className="text-xs font-medium text-slate-500 mb-1">Gợi ý nghĩa tiếng Việt</div>

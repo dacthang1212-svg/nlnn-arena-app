@@ -26,11 +26,15 @@ import { AttemptRecord } from '../types/game';
 import {
   buildSurvivalDeck,
   calculateSurvivalScore,
+  FIVE_SKILL_TIME_GUIDE,
+  formatExamScore10,
   generateMockExamPaper,
   getSurvivalSpeedMultiplier,
   getSurvivalTimeLimit,
   gradeMockExam,
+  MOCK_EXAM_SPECS,
   MockExamAnswer,
+  roundScore2,
 } from './modesEngine';
 import {
   formatDurationShort,
@@ -58,6 +62,13 @@ import {
   resolveBossTurn,
   STUDENT_MAX_HP,
 } from './bossEngine';
+import {
+  buildBossFloatingPopups,
+  computeProgressPercent,
+  getComboAuraTier,
+  isComboFireActive,
+  shouldCelebrateWithConfetti,
+} from './animations';
 
 test('default question bank matches official A1 and A2 2025 PDF exam matrices', () => {
   // Official A1 2025 PDF exam matrix counts (205 total)
@@ -261,39 +272,125 @@ test('formatPromptForSpeech converts blanks and dialogue dashes cleanly for TTS'
   );
 });
 
-test('MockExam generator builds 50-question papers matching official 4-part matrix for A1 and A2', () => {
-  for (const level of ['A1', 'A2'] as const) {
-    const paper = generateMockExamPaper(DEFAULT_QUESTION_BANK, level);
-    assert.equal(paper.length, 50, `Expected 50 mock exam questions for ${level}`);
-    assert.equal(
-      paper.filter((q) => q.kind === 'signs').length,
-      5,
-      `Expected 5 signs for ${level}`
-    );
-    assert.equal(
-      paper.filter((q) => q.kind === 'mcq').length,
-      25,
-      `Expected 25 MCQ for ${level}`
-    );
-    assert.equal(
-      paper.filter((q) => q.kind === 'communication').length,
-      10,
-      `Expected 10 communication for ${level}`
-    );
-    assert.equal(
-      paper.filter((q) => q.kind === 'scramble').length,
-      10,
-      `Expected 10 scramble for ${level}`
-    );
+test('MockExam generator builds exact official A1 (50q · 60m · 7 Parts) and A2 (70q · 75m · 8 Parts) matrices', () => {
+  const countCog = (items: readonly { cognitive: string }[]) => ({
+    Nho: items.filter((q) => q.cognitive === 'Nho').length,
+    Hieu: items.filter((q) => q.cognitive === 'Hieu').length,
+    VanDung: items.filter((q) => q.cognitive === 'VanDung').length,
+  });
 
+  // 1. Official A1 Matrix: 50 questions, 60 minutes, 7 Parts, uniform 0.2 pts/question
+  assert.equal(MOCK_EXAM_SPECS.A1.totalQuestions, 50);
+  assert.equal(MOCK_EXAM_SPECS.A1.durationMinutes, 60);
+  assert.equal(MOCK_EXAM_SPECS.A1.partCount, 7);
+
+  const a1Paper = generateMockExamPaper(DEFAULT_QUESTION_BANK, 'A1');
+  assert.equal(a1Paper.length, 50);
+  assert.equal(
+    roundScore2(a1Paper.reduce((sum, q) => sum + q.weight, 0)),
+    10.0,
+    'A1 total weights must equal 10.0'
+  );
+  assert.ok(a1Paper.every((q) => q.weight === 0.2), 'Every A1 question must weigh 0.2 pts');
+
+  const a1Part1 = a1Paper.filter((q) => q.partKey === 'part1');
+  const a1Part2 = a1Paper.filter((q) => q.partKey === 'part2');
+  const a1Part3 = a1Paper.filter((q) => q.partKey === 'part3');
+  const a1Part4 = a1Paper.filter((q) => q.partKey === 'part4');
+  const a1Part5 = a1Paper.filter((q) => q.partKey === 'part5');
+  const a1Part6 = a1Paper.filter((q) => q.partKey === 'part6');
+  const a1Part7 = a1Paper.filter((q) => q.partKey === 'part7');
+
+  assert.equal(a1Part1.length, 5);
+  assert.deepEqual(countCog(a1Part1), { Nho: 0, Hieu: 5, VanDung: 0 });
+  assert.ok(a1Part1.every((q) => q.kind === 'listening' && Boolean(q.audioScript)));
+
+  assert.equal(a1Part2.length, 5);
+  assert.deepEqual(countCog(a1Part2), { Nho: 0, Hieu: 5, VanDung: 0 });
+  assert.ok(a1Part2.every((q) => q.kind === 'signs' && Boolean(q.signItem?.imageUrl)));
+
+  assert.equal(a1Part3.length, 20);
+  assert.deepEqual(countCog(a1Part3), { Nho: 7, Hieu: 7, VanDung: 6 });
+
+  assert.equal(a1Part4.length, 5);
+  assert.deepEqual(countCog(a1Part4), { Nho: 2, Hieu: 2, VanDung: 1 });
+  assert.ok(a1Part4.every((q) => q.kind === 'reading3' && Boolean(q.passageText)));
+
+  assert.equal(a1Part5.length, 5);
+  assert.deepEqual(countCog(a1Part5), { Nho: 2, Hieu: 2, VanDung: 1 });
+  assert.ok(a1Part5.every((q) => q.kind === 'reading4' && Boolean(q.passageText)));
+
+  assert.equal(a1Part6.length, 5);
+  assert.deepEqual(countCog(a1Part6), { Nho: 0, Hieu: 0, VanDung: 5 });
+
+  assert.equal(a1Part7.length, 5);
+  assert.deepEqual(countCog(a1Part7), { Nho: 2, Hieu: 2, VanDung: 1 });
+  assert.ok(a1Part7.every((q) => q.kind === 'scramble' && Boolean(q.scrambleTarget)));
+
+  // 2. Official A2 Matrix: 70 questions, 75 minutes, 8 Parts, weighted scoring = 10.0 pts
+  assert.equal(MOCK_EXAM_SPECS.A2.totalQuestions, 70);
+  assert.equal(MOCK_EXAM_SPECS.A2.durationMinutes, 75);
+  assert.equal(MOCK_EXAM_SPECS.A2.partCount, 8);
+
+  const a2Paper = generateMockExamPaper(DEFAULT_QUESTION_BANK, 'A2');
+  assert.equal(a2Paper.length, 70);
+  assert.equal(
+    roundScore2(a2Paper.reduce((sum, q) => sum + q.weight, 0)),
+    10.0,
+    'A2 total weights must equal 10.0'
+  );
+
+  const a2Part1 = a2Paper.filter((q) => q.partKey === 'part1');
+  const a2Part2 = a2Paper.filter((q) => q.partKey === 'part2');
+  const a2Part3 = a2Paper.filter((q) => q.partKey === 'part3');
+  const a2Part4 = a2Paper.filter((q) => q.partKey === 'part4');
+  const a2Part5 = a2Paper.filter((q) => q.partKey === 'part5');
+  const a2Part6 = a2Paper.filter((q) => q.partKey === 'part6');
+  const a2Part7 = a2Paper.filter((q) => q.partKey === 'part7');
+  const a2Part8 = a2Paper.filter((q) => q.partKey === 'part8');
+
+  assert.equal(a2Part1.length, 5);
+  assert.deepEqual(countCog(a2Part1), { Nho: 0, Hieu: 5, VanDung: 0 });
+  assert.ok(a2Part1.every((q) => q.weight === 0.2));
+
+  assert.equal(a2Part2.length, 5);
+  assert.deepEqual(countCog(a2Part2), { Nho: 0, Hieu: 5, VanDung: 0 });
+  assert.ok(a2Part2.every((q) => q.weight === 0.1));
+
+  assert.equal(a2Part3.length, 30);
+  assert.deepEqual(countCog(a2Part3), { Nho: 15, Hieu: 5, VanDung: 10 });
+  assert.ok(a2Part3.every((q) => q.weight === 0.15));
+
+  assert.equal(a2Part4.length, 5);
+  assert.deepEqual(countCog(a2Part4), { Nho: 2, Hieu: 2, VanDung: 1 });
+  assert.ok(a2Part4.every((q) => q.weight === 0.2));
+
+  assert.equal(a2Part5.length, 5);
+  assert.deepEqual(countCog(a2Part5), { Nho: 2, Hieu: 2, VanDung: 1 });
+  assert.ok(a2Part5.every((q) => q.weight === 0.2));
+
+  assert.equal(a2Part6.length, 5);
+  assert.deepEqual(countCog(a2Part6), { Nho: 0, Hieu: 0, VanDung: 5 });
+  assert.ok(a2Part6.every((q) => q.weight === 0.1));
+
+  assert.equal(a2Part7.length, 5);
+  assert.deepEqual(countCog(a2Part7), { Nho: 0, Hieu: 0, VanDung: 5 });
+  assert.ok(a2Part7.every((q) => q.weight === 0.1));
+
+  assert.equal(a2Part8.length, 10);
+  assert.deepEqual(countCog(a2Part8), { Nho: 4, Hieu: 3, VanDung: 3 });
+  assert.ok(a2Part8.every((q) => q.weight === 0.1));
+
+  // Verify every choice question has valid distinct options & answerIndex
+  for (const paper of [a1Paper, a2Paper]) {
     for (const q of paper) {
       if (q.kind !== 'scramble') {
-        assert.ok(q.options && q.options.length === 4, `Expected 4 options on ${q.id}`);
+        assert.ok(q.options && q.options.length >= 2 && q.options.length <= 4, `Valid options on ${q.id}`);
         assert.ok(
-          typeof q.answerIndex === 'number' && q.answerIndex >= 0 && q.answerIndex <= 3,
+          typeof q.answerIndex === 'number' && q.answerIndex >= 0 && q.answerIndex < q.options.length,
           `Valid answerIndex on ${q.id}`
         );
-        assert.equal(new Set(q.options).size, 4, `Distinct options expected on ${q.id}`);
+        assert.equal(new Set(q.options).size, q.options.length, `Distinct options expected on ${q.id}`);
       } else {
         assert.ok(q.scrambleTarget && q.scrambleTarget.trim().length > 0, `Missing scrambleTarget on ${q.id}`);
       }
@@ -301,52 +398,80 @@ test('MockExam generator builds 50-question papers matching official 4-part matr
   }
 });
 
-test('MockExam grader scores on 10-point scale with >= 5.0 pass threshold and 4-part breakdown', () => {
-  const paper = generateMockExamPaper(DEFAULT_QUESTION_BANK, 'A1');
+test('MockExam grader enforces A1 uniform 0.2 scoring, A2 weighted (0.2 / 0.15 / 0.1) scoring, Pass >= 5.0, and 5-skill breakdown', () => {
+  const buildCorrectAnswer = (q: ReturnType<typeof generateMockExamPaper>[number]): MockExamAnswer =>
+    q.kind === 'scramble'
+      ? { kind: 'scramble', words: (q.scrambleTarget ?? '').split(/\s+/) }
+      : { kind: 'choice', chosenIndex: q.answerIndex ?? 0 };
 
-  // Answer first 25 correctly -> 25/50 = 5.0 (PASS)
-  const passAnswers: Record<string, MockExamAnswer> = {};
-  for (let i = 0; i < 25; i++) {
-    const q = paper[i];
-    if (q.kind === 'scramble') {
-      passAnswers[q.id] = {
-        kind: 'scramble',
-        words: (q.scrambleTarget ?? '').split(/\s+/),
-      };
-    } else {
-      passAnswers[q.id] = {
-        kind: 'choice',
-        chosenIndex: q.answerIndex ?? 0,
-      };
-    }
-  }
-  const passGrade = gradeMockExam(paper, passAnswers);
-  assert.equal(passGrade.correctCount, 25);
-  assert.equal(passGrade.examScore10, 5.0);
-  assert.equal(passGrade.examPassed, true);
-  assert.equal(passGrade.partBreakdown.length, 4);
-  assert.equal(passGrade.attempts.length, 50);
+  // 1. A1 Grading (50q * 0.2 = 10.0)
+  const a1Paper = generateMockExamPaper(DEFAULT_QUESTION_BANK, 'A1');
+  const a1PassAnswers: Record<string, MockExamAnswer> = {};
+  for (let i = 0; i < 25; i++) a1PassAnswers[a1Paper[i].id] = buildCorrectAnswer(a1Paper[i]);
+  const a1Pass = gradeMockExam(a1Paper, a1PassAnswers);
+  assert.equal(a1Pass.correctCount, 25);
+  assert.equal(a1Pass.examScore10, 5.0);
+  assert.equal(a1Pass.examPassed, true);
+  assert.equal(a1Pass.partBreakdown.length, 7);
+  assert.equal(a1Pass.skillBreakdown.length, 5);
+  assert.equal(
+    roundScore2(a1Pass.skillBreakdown.reduce((s, k) => s + k.maxScore, 0)),
+    10.0
+  );
 
-  // Answer only 24 correctly -> 24/50 = 4.8 (FAIL)
-  const failAnswers: Record<string, MockExamAnswer> = {};
-  for (let i = 0; i < 24; i++) {
-    const q = paper[i];
-    if (q.kind === 'scramble') {
-      failAnswers[q.id] = {
-        kind: 'scramble',
-        words: (q.scrambleTarget ?? '').split(/\s+/),
-      };
-    } else {
-      failAnswers[q.id] = {
-        kind: 'choice',
-        chosenIndex: q.answerIndex ?? 0,
-      };
-    }
-  }
-  const failGrade = gradeMockExam(paper, failAnswers);
-  assert.equal(failGrade.correctCount, 24);
-  assert.equal(failGrade.examScore10, 4.8);
-  assert.equal(failGrade.examPassed, false);
+  const a1FailAnswers: Record<string, MockExamAnswer> = {};
+  for (let i = 0; i < 24; i++) a1FailAnswers[a1Paper[i].id] = buildCorrectAnswer(a1Paper[i]);
+  const a1Fail = gradeMockExam(a1Paper, a1FailAnswers);
+  assert.equal(a1Fail.examScore10, 4.8);
+  assert.equal(a1Fail.examPassed, false);
+
+  // 2. A2 Weighted Grading: Part I/IV/V (0.2) = 3.0, Part III (0.15) = 4.5, Part II/VI/VII/VIII (0.1) = 2.5
+  const a2Paper = generateMockExamPaper(DEFAULT_QUESTION_BANK, 'A2');
+
+  // Perfect A2 exam = 10.0
+  const a2AllAnswers: Record<string, MockExamAnswer> = {};
+  for (const q of a2Paper) a2AllAnswers[q.id] = buildCorrectAnswer(q);
+  const a2Perfect = gradeMockExam(a2Paper, a2AllAnswers);
+  assert.equal(a2Perfect.correctCount, 70);
+  assert.equal(a2Perfect.examScore10, 10.0);
+  assert.equal(a2Perfect.examPassed, true);
+  assert.equal(a2Perfect.partBreakdown.length, 8);
+  assert.equal(a2Perfect.skillBreakdown.length, 5);
+  assert.equal(a2Perfect.partBreakdown.find((p) => p.partKey === 'part1')?.maxScorePart, 1.0);
+  assert.equal(a2Perfect.partBreakdown.find((p) => p.partKey === 'part2')?.maxScorePart, 0.5);
+  assert.equal(a2Perfect.partBreakdown.find((p) => p.partKey === 'part3')?.maxScorePart, 4.5);
+  assert.equal(a2Perfect.partBreakdown.find((p) => p.partKey === 'part4')?.maxScorePart, 1.0);
+  assert.equal(a2Perfect.partBreakdown.find((p) => p.partKey === 'part5')?.maxScorePart, 1.0);
+  assert.equal(a2Perfect.partBreakdown.find((p) => p.partKey === 'part6')?.maxScorePart, 0.5);
+  assert.equal(a2Perfect.partBreakdown.find((p) => p.partKey === 'part7')?.maxScorePart, 0.5);
+  assert.equal(a2Perfect.partBreakdown.find((p) => p.partKey === 'part8')?.maxScorePart, 1.0);
+
+  // Verify A2 5-skill max scores: Listening 1.0 + Reading 2.5 + Vocab-Grammar 4.5 + Comm 1.0 + Writing 1.0 = 10.0
+  assert.equal(a2Perfect.skillBreakdown.find((s) => s.skillKey === 'listening')?.maxScore, 1.0);
+  assert.equal(a2Perfect.skillBreakdown.find((s) => s.skillKey === 'reading')?.maxScore, 2.5);
+  assert.equal(a2Perfect.skillBreakdown.find((s) => s.skillKey === 'vocabGrammar')?.maxScore, 4.5);
+  assert.equal(a2Perfect.skillBreakdown.find((s) => s.skillKey === 'communication')?.maxScore, 1.0);
+  assert.equal(a2Perfect.skillBreakdown.find((s) => s.skillKey === 'writing')?.maxScore, 1.0);
+
+  // Verify exact fractional 0.15 weight in A2: 1 Part I (0.2) + 1 Part III (0.15) + 1 Part II (0.1) = 0.45
+  const sampleWeighted: Record<string, MockExamAnswer> = {};
+  const qP1 = a2Paper.find((q) => q.partKey === 'part1')!;
+  const qP2 = a2Paper.find((q) => q.partKey === 'part2')!;
+  const qP3 = a2Paper.find((q) => q.partKey === 'part3')!;
+  sampleWeighted[qP1.id] = buildCorrectAnswer(qP1);
+  sampleWeighted[qP2.id] = buildCorrectAnswer(qP2);
+  sampleWeighted[qP3.id] = buildCorrectAnswer(qP3);
+  const partialA2 = gradeMockExam(a2Paper, sampleWeighted);
+  assert.equal(partialA2.examScore10, 0.45);
+  assert.equal(partialA2.examPassed, false);
+  assert.equal(formatExamScore10(partialA2.examScore10), '0.45');
+  assert.equal(formatExamScore10(5.0), '5.0');
+
+  // Verify 5-skill suggested time allocation matches official guide (8 + 12 + 20 + 10 + 10 = 60 min)
+  assert.equal(
+    FIVE_SKILL_TIME_GUIDE.reduce((sum, item) => sum + item.suggestedMinutes, 0),
+    60
+  );
 });
 
 test('Survival deck builds rich stream and speed escalates from 15s down to 7.5s floor', () => {
@@ -612,5 +737,75 @@ test('Grammar Boss Battle engine enforces A1/A2 HP, Critical Hit (-35), Normal H
   assert.equal(finalDefeat.nextState.studentHp, 0);
   assert.equal(finalDefeat.matchResult, 'defeat');
 });
+
+test('Animation & celebration rules enforce Combo Fire Aura >= 3, Confetti triggers, progress percent, and Boss floating popups', () => {
+  // 1. Combo Fire Aura thresholds
+  assert.equal(isComboFireActive(0), false);
+  assert.equal(isComboFireActive(2), false);
+  assert.equal(isComboFireActive(3), true);
+  assert.equal(isComboFireActive(6), true);
+  assert.equal(getComboAuraTier(2), 'none');
+  assert.equal(getComboAuraTier(3), 'fire');
+  assert.equal(getComboAuraTier(5), 'blazing');
+
+  // 2. Progress bar percentage calculation & clamping
+  assert.equal(computeProgressPercent(0, 575), 0);
+  assert.equal(computeProgressPercent(420, 575), 73);
+  assert.equal(computeProgressPercent(600, 575), 100);
+  assert.equal(computeProgressPercent(10, 0), 0);
+
+  // 3. Confetti celebration triggers
+  const baseSummary = {
+    mode: 'speedQuiz' as const,
+    level: 'A1' as const,
+    cognitiveFilter: 'ALL' as const,
+    score: 800,
+    personalBest: 1200,
+    isNewRecord: false,
+    accuracy: 80,
+    correctCount: 12,
+    totalCount: 15,
+    bestCombo: 4,
+    durationSec: 65,
+    cognitiveStats: [],
+    mistakes: [],
+    completedReason: 'finished' as const,
+  };
+
+  assert.equal(shouldCelebrateWithConfetti(baseSummary), false);
+  assert.equal(shouldCelebrateWithConfetti({ ...baseSummary, isNewRecord: true }), true);
+  assert.equal(
+    shouldCelebrateWithConfetti({ ...baseSummary, mode: 'bossBattle', completedReason: 'finished' }),
+    true
+  );
+  assert.equal(
+    shouldCelebrateWithConfetti({ ...baseSummary, mode: 'bossBattle', completedReason: 'lives' }),
+    false
+  );
+  assert.equal(
+    shouldCelebrateWithConfetti({ ...baseSummary, mode: 'mockExam', examScore10: 7.4, examPassed: true }),
+    true
+  );
+  assert.equal(
+    shouldCelebrateWithConfetti({ ...baseSummary, mode: 'mockExam', examScore10: 4.2, examPassed: false }),
+    false
+  );
+
+  // 4. Boss Battle floating popup builder (crit, heal, counter)
+  let state = createInitialBossState('A1');
+  const wrongRes = resolveBossTurn(state, { isCorrect: false, timeLeftSec: 8 });
+  const wrongPopups = buildBossFloatingPopups(wrongRes, 1);
+  assert.equal(wrongPopups.studentPopups.length, 1);
+  assert.ok(wrongPopups.studentPopups[0].text.includes('-25 HP'));
+
+  state = resolveBossTurn(wrongRes.nextState, { isCorrect: true, timeLeftSec: 12 }).nextState;
+  state = resolveBossTurn(state, { isCorrect: true, timeLeftSec: 12 }).nextState;
+  const combo3CritRes = resolveBossTurn(state, { isCorrect: true, timeLeftSec: 13 });
+  const combo3Popups = buildBossFloatingPopups(combo3CritRes, 4);
+  assert.ok(combo3Popups.bossPopups.some((p) => p.tone === 'crit' && p.text.includes('CHÍ MẠNG -35 HP')));
+  assert.ok(combo3Popups.studentPopups.some((p) => p.tone === 'heal' && p.text.includes('HỒI PHỤC +15 HP')));
+  assert.ok(combo3Popups.cardPopups.some((p) => p.tone === 'score' && p.text.includes('điểm')));
+});
+
 
 

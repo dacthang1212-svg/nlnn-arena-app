@@ -22,7 +22,9 @@ import {
   getSurvivalTimeLimit,
   SurvivalQuestion,
 } from '../../game/modesEngine';
+import { FloatingPopupSpec, isComboFireActive } from '../../game/animations';
 import { playCorrectSfx, playWrongSfx, speakEnglish, stopSpeech } from '../../game/sound';
+import { FloatingPopupLayer } from '../FloatingPopupLayer';
 import { GameHud } from '../GameHud';
 import { SignBoardCard } from '../SignBoardCard';
 
@@ -340,7 +342,56 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
         </div>
 
         {/* Question Card */}
-        <section className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-8 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+        <section
+          key={`surv-card-${answeredCount}-${feedback ? feedback.status : 'idle'}`}
+          data-feedback-flash={
+            feedback
+              ? feedback.status === 'correct'
+                ? 'success'
+                : 'error'
+              : 'idle'
+          }
+          className={`relative bg-white border-2 rounded-2xl p-5 sm:p-8 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors ${
+            feedback?.status === 'correct'
+              ? 'border-emerald-400 animate-card-flash-success'
+              : feedback
+              ? 'border-red-400 animate-card-shake-error'
+              : 'border-slate-200'
+          }`}
+        >
+          <FloatingPopupLayer
+            items={
+              feedback
+                ? feedback.status === 'correct'
+                  ? ([
+                      {
+                        id: `surv-pts-${answeredCount}`,
+                        text: `+${feedback.earnedPoints} điểm`,
+                        tone: 'score',
+                        align: 'center',
+                      },
+                      ...(isComboFireActive(combo)
+                        ? [
+                            {
+                              id: `surv-combo-${answeredCount}`,
+                              text: `🔥 COMBO x${combo}!`,
+                              tone: 'combo' as const,
+                              align: 'center' as const,
+                            },
+                          ]
+                        : []),
+                    ] as FloatingPopupSpec[])
+                  : [
+                      {
+                        id: `surv-err-${answeredCount}`,
+                        text: feedback.status === 'timeout' ? 'HẾT GIỜ · -1 MẠNG' : 'SAI RỒI · -1 MẠNG',
+                        tone: 'danger',
+                        align: 'center',
+                      },
+                    ]
+                : []
+            }
+          />
           {currentQuestion.sourceKind === 'signs' && currentQuestion.signItem && (
             <div className="mb-5 max-w-md">
               <SignBoardCard item={currentQuestion.signItem} />

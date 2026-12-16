@@ -8,7 +8,10 @@ import {
   XCircle,
 } from 'lucide-react';
 import { COGNITIVE_FILTER_LABELS, GameSummary } from '../types/game';
+import { shouldCelebrateWithConfetti } from '../game/animations';
+import { formatExamScore10, MOCK_EXAM_SPECS } from '../game/modesEngine';
 import { speakEnglish } from '../game/sound';
+import { ConfettiCanvas } from './ConfettiCanvas';
 
 interface SummaryScreenProps {
   summary: GameSummary;
@@ -30,9 +33,12 @@ export const SummaryScreen: React.FC<SummaryScreenProps> = ({
   onPlayAgain,
   onReturnLobby,
 }) => {
+  const mockSpec = MOCK_EXAM_SPECS[summary.level];
   const modeDisplay =
     summary.mode === 'fastMatch'
       ? `${MODE_LABELS.fastMatch} · ${summary.subMode === 'signs' ? 'Biển báo' : 'Giao tiếp'}`
+      : summary.mode === 'mockExam'
+      ? `Thi thử chuẩn cấu trúc (${mockSpec.summaryLine})`
       : MODE_LABELS[summary.mode];
 
   const isMockExam = summary.mode === 'mockExam' && typeof summary.examScore10 === 'number';
@@ -55,12 +61,16 @@ export const SummaryScreen: React.FC<SummaryScreenProps> = ({
     ? 'Xuất sắc! Phong độ chuẩn phòng thi'
     : 'Hoàn thành vòng luyện tập';
 
+  const shouldCelebrate = shouldCelebrateWithConfetti(summary);
+
   return (
-    <div className="min-h-screen bg-[#F8FAFC] py-6 sm:py-10 px-3 sm:px-6">
+    <div className="min-h-screen bg-daylight-glass py-6 sm:py-10 px-3 sm:px-6">
+      <ConfettiCanvas active={shouldCelebrate} />
       <div className="max-w-4xl mx-auto space-y-6">
         <section
-          className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-8 shadow-xs"
+          className="animate-pop-in bg-white/95 backdrop-blur-md border border-white ring-1 ring-slate-200/80 rounded-2xl p-5 sm:p-8 shadow-[0_14px_36px_-14px_rgba(30,58,138,0.14)]"
           data-testid="summary-card"
+          data-celebrating={shouldCelebrate ? 'true' : 'false'}
         >
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-6 border-b border-slate-100">
             <div>
@@ -137,7 +147,9 @@ export const SummaryScreen: React.FC<SummaryScreenProps> = ({
                 }`}
                 data-testid="summary-score"
               >
-                {isMockExam ? `${summary.examScore10?.toFixed(1)}/10` : summary.score}
+                {isMockExam
+                  ? `${formatExamScore10(summary.examScore10 ?? 0)}/10`
+                  : summary.score}
               </div>
             </div>
             <div>
@@ -148,7 +160,9 @@ export const SummaryScreen: React.FC<SummaryScreenProps> = ({
                 className="font-display font-extrabold text-3xl sm:text-4xl text-slate-900 font-mono tabular-nums mt-1"
                 data-testid="summary-best"
               >
-                {isMockExam ? `${(summary.personalBest / 100).toFixed(1)}/10` : summary.personalBest}
+                {isMockExam
+                  ? `${formatExamScore10(summary.personalBest / 100)}/10`
+                  : summary.personalBest}
               </div>
             </div>
             <div>
@@ -174,28 +188,119 @@ export const SummaryScreen: React.FC<SummaryScreenProps> = ({
           </div>
 
           {isMockExam && summary.partBreakdown && summary.partBreakdown.length > 0 && (
-            <div className="py-6 border-b border-slate-100" data-testid="mock-part-breakdown">
-              <h2 className="font-display text-base sm:text-lg font-bold text-slate-900 mb-3.5">
-                Chi tiết điểm theo từng phần đề thi
-              </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {summary.partBreakdown.map((part) => (
-                  <div
-                    key={part.partKey}
-                    className="rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3 flex items-center justify-between gap-3"
-                  >
-                    <div>
-                      <div className="text-sm font-semibold text-slate-900">{part.label}</div>
-                      <div className="text-xs text-slate-500 font-mono tabular-nums mt-0.5">
-                        Đúng {part.correct}/{part.total} câu
-                      </div>
-                    </div>
-                    <div className="font-mono text-sm font-bold text-[#1D4ED8] tabular-nums">
-                      {part.scoreOutOf10Part.toFixed(1)} / {part.maxScorePart.toFixed(1)}đ
-                    </div>
-                  </div>
-                ))}
+            <div className="py-6 border-b border-slate-100 space-y-6">
+              {/* 1. Detailed Table by Part (7 Parts A1 / 8 Parts A2) */}
+              <div data-testid="mock-part-breakdown">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3.5">
+                  <h2 className="font-display text-base sm:text-lg font-bold text-slate-900">
+                    Bảng điểm chi tiết theo từng Part ({summary.partBreakdown.length} Part · Bậc {summary.level})
+                  </h2>
+                  <span className="text-xs font-mono text-slate-500">
+                    {mockSpec.scoringNoteVi}
+                  </span>
+                </div>
+                <div className="overflow-x-auto rounded-xl border border-slate-200">
+                  <table className="w-full text-left border-collapse text-xs sm:text-sm">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                        <th className="py-2.5 px-3.5 font-bold">Phần thi</th>
+                        <th className="py-2.5 px-3 font-bold text-center whitespace-nowrap">Trọng số</th>
+                        <th className="py-2.5 px-3 font-bold text-center whitespace-nowrap">Số câu đúng</th>
+                        <th className="py-2.5 px-3.5 font-bold text-right whitespace-nowrap">Điểm đạt</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 bg-white">
+                      {summary.partBreakdown.map((part) => {
+                        const pct = part.total > 0 ? Math.round((part.correct / part.total) * 100) : 0;
+                        return (
+                          <tr key={part.partKey} className="hover:bg-blue-50/30 transition-colors">
+                            <td className="py-2.5 px-3.5">
+                              <div className="font-semibold text-slate-900">{part.label}</div>
+                              <div className="mt-1 h-1.5 w-32 sm:w-44 rounded-full bg-slate-100 overflow-hidden">
+                                <div
+                                  className={`h-full rounded-full ${
+                                    pct >= 80
+                                      ? 'bg-emerald-500'
+                                      : pct >= 50
+                                      ? 'bg-blue-500'
+                                      : 'bg-amber-500'
+                                  }`}
+                                  style={{ width: `${pct}%` }}
+                                />
+                              </div>
+                            </td>
+                            <td className="py-2.5 px-3 text-center font-mono text-xs text-slate-500 tabular-nums whitespace-nowrap">
+                              {part.weightPerQuestion.toString().replace('.', ',')}đ/câu
+                            </td>
+                            <td className="py-2.5 px-3 text-center font-mono font-semibold text-slate-800 tabular-nums whitespace-nowrap">
+                              {part.correct}/{part.total}
+                            </td>
+                            <td className="py-2.5 px-3.5 text-right font-mono font-bold text-[#1D4ED8] tabular-nums whitespace-nowrap">
+                              {formatExamScore10(part.scoreOutOf10Part)} / {formatExamScore10(part.maxScorePart)}đ
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               </div>
+
+              {/* 2. Detailed Breakdown by 5 Skills */}
+              {summary.skillBreakdown && summary.skillBreakdown.length > 0 && (
+                <div data-testid="mock-skill-breakdown">
+                  <h2 className="font-display text-base sm:text-lg font-bold text-slate-900 mb-3.5">
+                    Thống kê chi tiết theo 5 kỹ năng chuẩn
+                  </h2>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                    {summary.skillBreakdown.map((skill) => {
+                      const pct =
+                        skill.total > 0 ? Math.round((skill.correct / skill.total) * 100) : 0;
+                      const barColor =
+                        pct >= 80
+                          ? 'bg-emerald-600'
+                          : pct >= 50
+                          ? 'bg-[#2563EB]'
+                          : 'bg-amber-500';
+                      return (
+                        <div
+                          key={skill.skillKey}
+                          data-skill-summary={skill.skillKey}
+                          className="rounded-xl border border-slate-200 bg-slate-50/75 p-3.5 flex flex-col justify-between gap-2"
+                        >
+                          <div>
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="font-bold text-xs sm:text-[13px] text-slate-900">
+                                {skill.label}
+                              </span>
+                              <span className="font-mono text-[11px] text-slate-500 whitespace-nowrap">
+                                {skill.suggestedMinutes}p
+                              </span>
+                            </div>
+                            <div className="mt-1.5 font-mono text-sm font-extrabold text-[#1D4ED8] tabular-nums">
+                              {formatExamScore10(skill.scoreOutOf10)} / {formatExamScore10(skill.maxScore)}đ
+                            </div>
+                          </div>
+                          <div>
+                            <div className="h-1.5 w-full rounded-full bg-slate-200 overflow-hidden mb-1.5">
+                              <div
+                                className={`h-full rounded-full ${barColor}`}
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                            <div className="flex items-center justify-between text-[11px] font-mono text-slate-500 tabular-nums">
+                              <span>
+                                {skill.correct}/{skill.total} câu
+                              </span>
+                              <span className="font-bold text-slate-700">{pct}%</span>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -246,7 +351,7 @@ export const SummaryScreen: React.FC<SummaryScreenProps> = ({
               type="button"
               data-start="true"
               onClick={onPlayAgain}
-              className="min-h-[48px] px-6 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-semibold text-sm inline-flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap"
+              className="btn-3d btn-3d-blue min-h-[48px] px-6 py-2.5 rounded-xl text-white font-bold text-sm inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
             >
               <RotateCcw className="w-4 h-4" />
               Chơi lại ngay

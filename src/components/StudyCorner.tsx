@@ -7,6 +7,7 @@ import {
   Eye,
   EyeOff,
   RotateCcw,
+  RotateCw,
   Search,
   Volume2,
   X,
@@ -32,8 +33,8 @@ import {
   matchGrammarTopicForQuestion,
 } from '../data/grammarKnowledge';
 import { speakEnglish, stopSpeech } from '../game/sound';
-import { SignBoardCard } from './SignBoardCard';
 import { GrammarKnowledgePanel } from './GrammarKnowledgePanel';
+import { StudySignFlipCard } from './StudySignFlipCard';
 
 interface StudyCornerProps {
   bank: QuestionBank;
@@ -111,6 +112,7 @@ export const StudyCorner: React.FC<StudyCornerProps> = ({
   const [searchQuery, setSearchQuery] = useState(initialSearchQuery);
   const [hideAnswers, setHideAnswers] = useState(false);
   const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
+  const [flippedSignIds, setFlippedSignIds] = useState<Record<string, boolean>>({});
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [focusedGrammarTopicId, setFocusedGrammarTopicId] = useState<string | null>(null);
 
@@ -217,8 +219,30 @@ export const StudyCorner: React.FC<StudyCornerProps> = ({
     setHideAnswers((prev) => {
       const next = !prev;
       setRevealedIds({});
+      setFlippedSignIds({});
       return next;
     });
+  };
+
+  const handleToggleFlipSign = (id: string) => {
+    setFlippedSignIds((prev) => ({
+      ...prev,
+      [id]: !prev[id],
+    }));
+  };
+
+  const handleToggleFlipAllSigns = () => {
+    const allFlipped =
+      filteredSigns.length > 0 && filteredSigns.every((s) => Boolean(flippedSignIds[s.id]));
+    if (allFlipped) {
+      setFlippedSignIds({});
+    } else {
+      const next: Record<string, boolean> = {};
+      for (const s of filteredSigns) {
+        next[s.id] = true;
+      }
+      setFlippedSignIds(next);
+    }
   };
 
   const handleToggleRevealItem = (id: string) => {
@@ -735,111 +759,56 @@ export const StudyCorner: React.FC<StudyCornerProps> = ({
           </section>
         )}
 
-        {/* List: Signs (Biển báo) */}
+        {/* List: Signs (Biển báo / Thẻ từ lật 3D 180°) */}
         {category === 'signs' && filteredSigns.length > 0 && (
-          <section className="grid grid-cols-1 md:grid-cols-2 gap-4" aria-label="Danh sách câu hỏi Biển báo">
-            {filteredSigns.map((item, idx) => {
-              const showAnswer = isCardAnswerVisible(item.id);
-              const spokenText = showAnswer
-                ? item.spokenSentence
-                : `${item.signHeadline}. ${item.signSubtext}`;
+          <section className="space-y-4" aria-label="Danh sách câu hỏi Biển báo dạng thẻ lật 3D">
+            <div className="rounded-xl bg-gradient-to-r from-blue-50/90 via-indigo-50/70 to-amber-50/70 border border-blue-200/80 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2 text-xs sm:text-sm text-slate-700">
+                <RotateCw className="w-4 h-4 text-[#1D4ED8] shrink-0" />
+                <span>
+                  <strong className="text-slate-900">Thẻ lật 3D tương tác:</strong> Bấm vào thẻ biển báo để lật xoay 180° xem nghĩa tiếng Việt, giải thích và lý thuyết liên quan.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleToggleFlipAllSigns}
+                data-testid="toggle-flip-all-signs-btn"
+                className="min-h-[34px] px-3 py-1.5 rounded-lg bg-white hover:bg-blue-50 border border-blue-200 text-blue-800 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap self-start sm:self-auto"
+              >
+                <RotateCw className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {filteredSigns.every((s) => Boolean(flippedSignIds[s.id]))
+                    ? 'Lật tất cả về mặt trước'
+                    : 'Lật tất cả xem đáp án'}
+                </span>
+              </button>
+            </div>
 
-              return (
-                <article
-                  key={item.id}
-                  data-study-card="signs"
-                  className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-3.5"
-                >
-                  <div className="flex flex-col gap-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-xs font-bold text-slate-500 bg-slate-100 px-2 py-1 rounded-lg tabular-nums">
-                          #{idx + 1}
-                        </span>
-                        <span
-                          className={`text-xs font-semibold px-2.5 py-0.5 rounded-lg border ${COGNITIVE_BADGE_STYLES[item.cognitive]}`}
-                        >
-                          {COGNITIVE_LABELS[item.cognitive]}
-                        </span>
-                      </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {filteredSigns.map((item, idx) => {
+                const isFlipped = Boolean(flippedSignIds[item.id]);
+                const grammarRef = matchGrammarTopicForQuestion({
+                  prompt: item.meaningEn,
+                  explanationVi: item.explanationVi,
+                  level: item.level,
+                });
 
-                      <div className="flex items-center gap-2">
-                        {hideAnswers && (
-                          <button
-                            type="button"
-                            onClick={() => handleToggleRevealItem(item.id)}
-                            className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer border transition-colors ${
-                              showAnswer
-                                ? 'bg-slate-100 border-slate-300 text-slate-700 hover:bg-slate-200'
-                                : 'bg-amber-50 border-amber-300 text-amber-950 hover:bg-amber-100'
-                            }`}
-                          >
-                            {showAnswer ? (
-                              <>
-                                <EyeOff className="w-3.5 h-3.5" />
-                                Ẩn
-                              </>
-                            ) : (
-                              <>
-                                <Eye className="w-3.5 h-3.5" />
-                                Hiện đáp án
-                              </>
-                            )}
-                          </button>
-                        )}
-
-                        <button
-                          type="button"
-                          onClick={() => handleSpeak(item.id, spokenText)}
-                          aria-label={`Nghe phát âm biển báo ${idx + 1}`}
-                          className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer border transition-colors ${
-                            speakingId === item.id
-                              ? 'bg-blue-700 border-blue-700 text-white'
-                              : 'bg-blue-50 border-blue-200 text-blue-800 hover:bg-blue-100'
-                          }`}
-                        >
-                          <Volume2 className="w-3.5 h-3.5 shrink-0" />
-                          <span>Nghe phát âm</span>
-                        </button>
-                      </div>
-                    </div>
-
-                    <SignBoardCard item={item} compact />
-                  </div>
-
-                  {showAnswer ? (
-                    <div
-                      data-study-answer="visible"
-                      className="rounded-xl bg-emerald-50/70 border border-emerald-200 px-3.5 py-3 flex flex-col gap-1.5"
-                    >
-                      <div className="flex items-start gap-2 text-sm font-semibold text-emerald-950">
-                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                        <span>{item.meaningEn}</span>
-                      </div>
-                      <p className="text-xs sm:text-sm text-slate-700 leading-relaxed pl-6">
-                        {item.explanationVi}
-                      </p>
-                      <div className="pl-6">
-                        {renderGrammarJumpButton(
-                          matchGrammarTopicForQuestion({
-                            prompt: item.meaningEn,
-                            explanationVi: item.explanationVi,
-                            level: item.level,
-                          })
-                        )}
-                      </div>
-                    </div>
-                  ) : (
-                    <div
-                      data-study-answer="hidden"
-                      className="rounded-xl bg-amber-50/60 border border-dashed border-amber-300 px-3.5 py-2.5 text-xs text-amber-900"
-                    >
-                      Hãy tự nhẩm ý nghĩa tiếng Anh của biển báo trên, sau đó bấm <strong>Hiện đáp án</strong>.
-                    </div>
-                  )}
-                </article>
-              );
-            })}
+                return (
+                  <StudySignFlipCard
+                    key={item.id}
+                    item={item}
+                    index={idx}
+                    flipped={isFlipped}
+                    speaking={speakingId === item.id}
+                    grammarRef={grammarRef}
+                    cognitiveBadgeClass={COGNITIVE_BADGE_STYLES[item.cognitive]}
+                    onToggleFlip={() => handleToggleFlipSign(item.id)}
+                    onSpeak={(text) => handleSpeak(item.id, text)}
+                    onJumpToGrammar={handleJumpToGrammar}
+                  />
+                );
+              })}
+            </div>
           </section>
         )}
 

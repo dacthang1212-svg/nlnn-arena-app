@@ -1,6 +1,7 @@
 import React from 'react';
-import { Pause, Volume2, VolumeX } from 'lucide-react';
+import { Flame, Pause, Volume2, VolumeX } from 'lucide-react';
 import { ExamLevel } from '../types/game';
+import { getComboAuraTier, isComboFireActive } from '../game/animations';
 
 interface GameHudProps {
   modeTitle: string;
@@ -117,9 +118,37 @@ export const GameHud: React.FC<GameHudProps> = ({
             </div>
           )}
 
+          {combo >= 2 && (
+            <div
+              data-testid="hud-combo-badge"
+              data-combo={combo}
+              data-fire-aura={isComboFireActive(combo) ? 'true' : 'false'}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-mono text-xs font-extrabold tabular-nums border transition-all ${
+                getComboAuraTier(combo) === 'blazing'
+                  ? 'combo-fire-aura bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 border-amber-300 text-white'
+                  : isComboFireActive(combo)
+                  ? 'combo-fire-aura bg-gradient-to-r from-amber-50 to-orange-100 border-amber-400 text-orange-800'
+                  : 'bg-blue-50 border-blue-200 text-blue-800'
+              }`}
+              aria-label={`Chuỗi trả lời đúng liên tiếp x${combo}`}
+            >
+              {isComboFireActive(combo) && (
+                <Flame
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    getComboAuraTier(combo) === 'blazing'
+                      ? 'text-yellow-200 fill-yellow-200'
+                      : 'text-orange-500 fill-amber-400'
+                  }`}
+                  aria-hidden="true"
+                />
+              )}
+              <span>Combo x{combo}</span>
+            </div>
+          )}
+
           <div className="text-right" data-testid="hud-score">
             <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 leading-none">
-              Điểm {combo > 1 ? `· x${combo}` : ''}
+              Điểm
             </div>
             <div className="font-mono font-bold text-base sm:text-xl text-slate-900 tabular-nums leading-tight">
               {Math.round(score)}

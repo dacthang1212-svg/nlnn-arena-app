@@ -128,13 +128,32 @@ export interface CognitiveStat {
   accuracy: number;
 }
 
+export type MockSkillKey =
+  | 'listening'
+  | 'reading'
+  | 'vocabGrammar'
+  | 'communication'
+  | 'writing';
+
 export interface MockPartBreakdown {
-  partKey: 'signs' | 'mcq' | 'communication' | 'scramble';
+  partKey: string;
+  skillKey: MockSkillKey;
   label: string;
+  weightPerQuestion: number;
   correct: number;
   total: number;
   scoreOutOf10Part: number;
   maxScorePart: number;
+}
+
+export interface MockSkillBreakdown {
+  skillKey: MockSkillKey;
+  label: string;
+  suggestedMinutes: number;
+  correct: number;
+  total: number;
+  scoreOutOf10: number;
+  maxScore: number;
 }
 
 export interface GameSummary {
@@ -157,6 +176,7 @@ export interface GameSummary {
   examScore10?: number;
   examPassed?: boolean;
   partBreakdown?: MockPartBreakdown[];
+  skillBreakdown?: MockSkillBreakdown[];
 }
 
 export interface SessionHistoryItem {

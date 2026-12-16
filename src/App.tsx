@@ -10,6 +10,7 @@ import {
   MatchSubMode,
   MiniGameId,
   MockPartBreakdown,
+  MockSkillBreakdown,
   QuestionBank,
   SidebarTabId,
   StudentProfile,
@@ -261,6 +262,7 @@ export default function App() {
       examScore10?: number;
       examPassed?: boolean;
       partBreakdown?: MockPartBreakdown[];
+      skillBreakdown?: MockSkillBreakdown[];
     }) => {
       const { summary: built, updatedHighScores } = buildGameSummary({
         mode: activeMode,
@@ -276,6 +278,7 @@ export default function App() {
         examScore10: result.examScore10,
         examPassed: result.examPassed,
         partBreakdown: result.partBreakdown,
+        skillBreakdown: result.skillBreakdown,
       });
 
       setHighScores(updatedHighScores);

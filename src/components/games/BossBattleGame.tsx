@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowRight,
   CheckCircle2,
+  Flame,
   Heart,
   ShieldAlert,
   Sparkles,
@@ -17,6 +18,10 @@ import {
   ExamLevel,
   McqQuestion,
 } from '../../types/game';
+import {
+  buildBossFloatingPopups,
+  isComboFireActive,
+} from '../../game/animations';
 import { formatPromptForSpeech, shuffleArray } from '../../game/engine';
 import {
   BOSS_COMBO_HEAL_AMOUNT,
@@ -42,6 +47,7 @@ import {
   speakEnglish,
   stopSpeech,
 } from '../../game/sound';
+import { FloatingPopupLayer } from '../FloatingPopupLayer';
 import { GameHud } from '../GameHud';
 
 interface BossBattleGameProps {
@@ -349,6 +355,16 @@ export const BossBattleGame: React.FC<BossBattleGameProps> = ({
   const isStudentHit =
     feedback?.resolution.outcome === 'counter' || feedback?.resolution.outcome === 'timeout';
 
+  const floatingPopups = useMemo(
+    () =>
+      feedback
+        ? buildBossFloatingPopups(feedback.resolution, feedback.effectKey)
+        : { bossPopups: [], studentPopups: [], cardPopups: [] },
+    [feedback]
+  );
+
+  const comboFireOn = isComboFireActive(battle.combo);
+
   const filledPrompt = (() => {
     if (!feedback) return currentQuestion.prompt;
     const blanks = currentQuestion.prompt.match(/_{2,}/g);
@@ -405,23 +421,8 @@ export const BossBattleGame: React.FC<BossBattleGameProps> = ({
               }`}
               data-testid="student-fighter-card"
             >
-              {/* Floating damage or heal callout */}
-              {feedback && isStudentHit && (
-                <div
-                  key={`stu-dmg-${feedback.effectKey}`}
-                  className="animate-float-dmg pointer-events-none absolute -top-2 right-3 px-2.5 py-0.5 rounded-lg bg-red-600 text-white font-mono text-xs font-extrabold shadow-sm"
-                >
-                  -{BOSS_COUNTER_DAMAGE} HP
-                </div>
-              )}
-              {feedback?.resolution.healSkillTriggered && (
-                <div
-                  key={`stu-heal-${feedback.effectKey}`}
-                  className="animate-float-dmg pointer-events-none absolute -top-2 right-3 px-2.5 py-0.5 rounded-lg bg-emerald-600 text-white font-mono text-xs font-extrabold shadow-sm"
-                >
-                  +{feedback.resolution.healedHp > 0 ? feedback.resolution.healedHp : BOSS_COMBO_HEAL_AMOUNT} HP
-                </div>
-              )}
+              {/* Floating damage or heal popups */}
+              <FloatingPopupLayer items={floatingPopups.studentPopups} />
 
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 sm:w-14 sm:h-14 rounded-xl sm:rounded-2xl bg-[#1D4ED8] text-white font-display font-extrabold text-sm sm:text-lg flex items-center justify-center shrink-0">
@@ -522,18 +523,7 @@ export const BossBattleGame: React.FC<BossBattleGameProps> = ({
               data-testid="boss-fighter-card"
             >
               {/* Floating damage dealt to Boss */}
-              {feedback && isBossHit && (
-                <div
-                  key={`boss-dmg-${feedback.effectKey}`}
-                  className={`animate-float-dmg pointer-events-none absolute -top-2 left-3 px-2.5 py-0.5 rounded-lg font-mono text-xs font-extrabold shadow-sm text-white ${
-                    feedback.resolution.outcome === 'crit' ? 'bg-amber-600' : 'bg-rose-600'
-                  }`}
-                >
-                  {feedback.resolution.outcome === 'crit'
-                    ? `⚡ -${BOSS_CRIT_DAMAGE} CRIT!`
-                    : `-${BOSS_NORMAL_DAMAGE} HP`}
-                </div>
-              )}
+              <FloatingPopupLayer items={floatingPopups.bossPopups} />
 
               <div className="flex items-center gap-3">
                 <BossCrestSvg level={level} />
@@ -608,10 +598,21 @@ export const BossBattleGame: React.FC<BossBattleGameProps> = ({
               </span>
             </div>
 
-            <div className="flex items-center gap-4 text-xs font-mono tabular-nums text-slate-600">
-              <span>
-                Chuỗi:{' '}
-                <strong className={battle.combo >= 3 ? 'text-emerald-700' : 'text-slate-900'}>
+            <div className="flex items-center gap-3 text-xs font-mono tabular-nums text-slate-600">
+              <span
+                data-testid="boss-combo-fire-badge"
+                data-fire-aura={comboFireOn ? 'true' : 'false'}
+                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full transition-all ${
+                  comboFireOn
+                    ? 'combo-fire-aura bg-gradient-to-r from-amber-50 to-orange-100 border border-amber-400 text-orange-800 font-extrabold'
+                    : ''
+                }`}
+              >
+                {comboFireOn && (
+                  <Flame className="w-3.5 h-3.5 text-orange-500 fill-amber-400 shrink-0" aria-hidden="true" />
+                )}
+                <span>Chuỗi:</span>
+                <strong className={comboFireOn ? 'text-orange-700' : 'text-slate-900'}>
                   x{battle.combo}
                 </strong>
               </span>
@@ -625,9 +626,18 @@ export const BossBattleGame: React.FC<BossBattleGameProps> = ({
 
         {/* Question & 4 Answer Cards */}
         <section
-          className="bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-7 shadow-[0_1px_3px_rgba(15,23,42,0.04)] flex flex-col gap-5"
+          key={`boss-q-frame-${feedback ? feedback.effectKey : 'idle'}`}
+          data-feedback-flash={isStudentHit ? 'error' : isBossHit ? 'success' : 'idle'}
+          className={`relative bg-white border-2 rounded-2xl p-5 sm:p-7 shadow-[0_1px_3px_rgba(15,23,42,0.04)] flex flex-col gap-5 transition-colors ${
+            isStudentHit
+              ? 'border-red-400 animate-card-shake-error'
+              : isBossHit
+              ? 'border-emerald-400 animate-card-flash-success'
+              : 'border-slate-200/90'
+          }`}
           data-testid="boss-question-card"
         >
+          <FloatingPopupLayer items={floatingPopups.cardPopups} />
           <div className="flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 font-medium">
               <span className="font-bold text-[#1D4ED8]">

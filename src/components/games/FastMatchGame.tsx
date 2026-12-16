@@ -14,7 +14,9 @@ import {
   calculateMatchTimeBonus,
   shuffleArray,
 } from '../../game/engine';
+import { FloatingPopupSpec, isComboFireActive } from '../../game/animations';
 import { playClickSfx, playCorrectSfx, playWrongSfx, speakEnglish, stopSpeech } from '../../game/sound';
+import { FloatingPopupLayer } from '../FloatingPopupLayer';
 import { GameHud } from '../GameHud';
 import { SignBoardCard, SignImageLightbox } from '../SignBoardCard';
 
@@ -125,6 +127,9 @@ export const FastMatchGame: React.FC<FastMatchGameProps> = ({
   const [penaltyToast, setPenaltyToast] = useState<string | null>(null);
   const [zoomedSign, setZoomedSign] = useState<SignMatchItem | null>(null);
   const [boardCompleted, setBoardCompleted] = useState(false);
+  const [matchPopups, setMatchPopups] = useState<FloatingPopupSpec[]>([]);
+  const [boardFlash, setBoardFlash] = useState<'idle' | 'success' | 'error'>('idle');
+  const popupSeqRef = useRef(0);
 
   const startedAtRef = useRef<number>(Date.now());
   const timeLeftRef = useRef<number>(MATCH_TIME_LIMIT);
@@ -249,6 +254,28 @@ export const FastMatchGame: React.FC<FastMatchGameProps> = ({
         playCorrectSfx(muted, nextCombo);
         speakEnglish(leftItem.spokenSentence, muted);
 
+        popupSeqRef.current += 1;
+        const seq = popupSeqRef.current;
+        const nextPopups: FloatingPopupSpec[] = [
+          {
+            id: `fm-pts-${seq}`,
+            text: `+${earned + timeBonus} điểm`,
+            tone: 'score',
+            align: 'center',
+          },
+        ];
+        if (isComboFireActive(nextCombo)) {
+          nextPopups.push({
+            id: `fm-combo-${seq}`,
+            text: `🔥 COMBO x${nextCombo}!`,
+            tone: 'combo',
+            align: 'center',
+          });
+        }
+        setMatchPopups(nextPopups);
+        setBoardFlash('success');
+        window.setTimeout(() => setBoardFlash((curr) => (curr === 'success' ? 'idle' : curr)), 480);
+
         if (allCleared) {
           setBoardCompleted(true);
         }
@@ -260,6 +287,18 @@ export const FastMatchGame: React.FC<FastMatchGameProps> = ({
         setTimeLeft(Math.ceil(timeLeftRef.current));
         setPenaltyToast('-3 giây');
         window.setTimeout(() => setPenaltyToast(null), 900);
+
+        popupSeqRef.current += 1;
+        setMatchPopups([
+          {
+            id: `fm-err-${popupSeqRef.current}`,
+            text: 'SAI CẶP · -3 GIÂY',
+            tone: 'danger',
+            align: 'center',
+          },
+        ]);
+        setBoardFlash('error');
+        window.setTimeout(() => setBoardFlash((curr) => (curr === 'error' ? 'idle' : curr)), 360);
 
         const mistake: AttemptRecord = {
           id: `${leftItem.id}-err-${Date.now()}`,
@@ -412,9 +451,16 @@ export const FastMatchGame: React.FC<FastMatchGameProps> = ({
         )}
 
         <section
-          className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 items-start"
+          className={`relative grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 items-start rounded-2xl p-2 -m-2 border-2 transition-colors ${
+            boardFlash === 'error'
+              ? 'border-red-300 animate-card-shake-error'
+              : boardFlash === 'success'
+              ? 'border-emerald-300 animate-card-flash-success'
+              : 'border-transparent'
+          }`}
           data-testid="fast-match-board"
         >
+          <FloatingPopupLayer items={matchPopups} />
           {/* Left Column */}
           <div className="flex flex-col gap-3">
             <div className="text-xs font-semibold text-slate-500 px-1">

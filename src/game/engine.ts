@@ -170,6 +170,7 @@ export function buildGameSummary(params: {
   examScore10?: number;
   examPassed?: boolean;
   partBreakdown?: GameSummary['partBreakdown'];
+  skillBreakdown?: GameSummary['skillBreakdown'];
 }): { summary: GameSummary; updatedHighScores: HighScoreMap } {
   const totalCount = params.attempts.length;
   const correctCount = params.attempts.filter((a) => a.isCorrect).length;
@@ -201,6 +202,7 @@ export function buildGameSummary(params: {
     examScore10: params.examScore10,
     examPassed: params.examPassed,
     partBreakdown: params.partBreakdown,
+    skillBreakdown: params.skillBreakdown,
   };
 
   return { summary, updatedHighScores };

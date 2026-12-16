@@ -228,10 +228,30 @@ export function stopSpeech(): void {
   }
 }
 
-export function speakEnglish(text: string, muted: boolean, forcePlay = false): void {
-  if (muted && !forcePlay) return;
-  if (!text.trim()) return;
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+export interface SpeakOptions {
+  rate?: number;
+  onStart?: () => void;
+  onEnd?: () => void;
+}
+
+export function speakEnglish(
+  text: string,
+  muted: boolean,
+  forcePlay = false,
+  options?: SpeakOptions
+): void {
+  if (muted && !forcePlay) {
+    options?.onEnd?.();
+    return;
+  }
+  if (!text.trim()) {
+    options?.onEnd?.();
+    return;
+  }
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+    options?.onEnd?.();
+    return;
+  }
 
   try {
     const synth = window.speechSynthesis;
@@ -239,7 +259,7 @@ export function speakEnglish(text: string, muted: boolean, forcePlay = false): v
 
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = 'en-US';
-    utterance.rate = 0.94;
+    utterance.rate = options?.rate ?? 0.94;
     utterance.pitch = 1.0;
 
     const voices = synth.getVoices();
@@ -252,8 +272,20 @@ export function speakEnglish(text: string, muted: boolean, forcePlay = false): v
       utterance.voice = preferred;
     }
 
+    let ended = false;
+    const finish = () => {
+      if (ended) return;
+      ended = true;
+      options?.onEnd?.();
+    };
+
+    utterance.onstart = () => options?.onStart?.();
+    utterance.onend = finish;
+    utterance.onerror = finish;
+
+    options?.onStart?.();
     synth.speak(utterance);
   } catch {
-    // Ignore Web Speech errors
+    options?.onEnd?.();
   }
 }
