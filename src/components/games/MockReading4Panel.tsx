@@ -4,6 +4,8 @@ import {
   ArrowRight,
   BookOpenText,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Flag,
   LayoutList,
   Square,
@@ -59,6 +61,7 @@ export const MockReading4Panel: React.FC<MockReading4PanelProps> = ({
   onGoNextSingle,
 }) => {
   const [viewMode, setViewMode] = useState<'all' | 'single'>('all');
+  const [passageCollapsedOnMobile, setPassageCollapsedOnMobile] = useState(false);
 
   const lead = questions[0];
 
@@ -155,34 +158,53 @@ export const MockReading4Panel: React.FC<MockReading4PanelProps> = ({
 
       {/* Responsive 2-Column Split on Wide Screens (Sticky Passage Left + Questions Right); Stacked on Narrow Screens */}
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.08fr)_minmax(0,1fr)] gap-4 items-start">
-        {/* LEFT COLUMN: Sticky Interactive Passage */}
+        {/* LEFT COLUMN: Sticky Interactive Passage (height-capped & collapsible on mobile) */}
         <div
           data-testid="reading-passage-box"
           className="xl:sticky xl:top-[76px] xl:max-h-[calc(100vh-108px)] xl:overflow-y-auto rounded-2xl bg-white/95 backdrop-blur-md border border-white ring-1 ring-blue-100/95 p-4 sm:p-5 shadow-[0_14px_32px_-16px_rgba(30,58,138,0.16)] space-y-3"
         >
-          <div className="flex items-start justify-between gap-2 pb-3 border-b border-slate-100">
-            <div className="space-y-1 min-w-0">
+          <div className="flex items-start justify-between gap-2 pb-2.5 sm:pb-3 border-b border-slate-100">
+            <div className="space-y-1 min-w-0 flex-1">
               <div className="flex items-center gap-2 text-[#1D4ED8]">
                 <BookOpenText className="w-4 h-4 shrink-0" />
-                <h2 className="font-display font-extrabold text-base sm:text-[17px] text-slate-900 leading-snug">
+                <h2 className="font-display font-extrabold text-[15px] sm:text-[17px] text-slate-900 leading-snug">
                   {lead.passageTitle}
                 </h2>
               </div>
-              {lead.passageInstructionEn && (
+              {lead.passageInstructionEn && !passageCollapsedOnMobile && (
                 <p className="text-xs italic text-slate-500 leading-relaxed">
                   {lead.passageInstructionEn}
                 </p>
               )}
             </div>
+
+            <button
+              type="button"
+              data-testid="reading4-passage-toggle"
+              aria-expanded={!passageCollapsedOnMobile}
+              onClick={() => setPassageCollapsedOnMobile((prev) => !prev)}
+              className="xl:hidden min-h-[36px] px-2.5 py-1 rounded-lg border border-blue-200 bg-blue-50/70 hover:bg-blue-100 text-[#1D4ED8] text-xs font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer transition-colors whitespace-nowrap"
+            >
+              <span>{passageCollapsedOnMobile ? 'Mở đoạn văn' : 'Thu gọn'}</span>
+              {passageCollapsedOnMobile ? (
+                <ChevronDown className="w-3.5 h-3.5" />
+              ) : (
+                <ChevronUp className="w-3.5 h-3.5" />
+              )}
+            </button>
           </div>
 
-          {/* Passage Content: Real-time Cloze Blanks or Safe Plain Reading Fallback */}
-          <div className="space-y-3.5">
+          {/* Passage Content: Real-time Cloze Blanks (height-bounded on mobile, full on xl+) */}
+          <div
+            className={`${
+              passageCollapsedOnMobile ? 'hidden xl:block' : 'block'
+            } space-y-3.5 max-h-[240px] sm:max-h-[300px] xl:max-h-none overflow-y-auto xl:overflow-visible pr-1 xl:pr-0`}
+          >
             {parsedPassage.hasBlanks ? (
               parsedPassage.paragraphs.map((tokens, pIdx) => (
                 <p
                   key={pIdx}
-                  className="text-[15px] leading-[2.05] text-slate-800 tracking-[0.005em]"
+                  className="text-[14.5px] sm:text-[15px] leading-[2] sm:leading-[2.05] text-slate-800 tracking-[0.005em] break-words"
                 >
                   {tokens.map((token, tIdx) => {
                     if (token.type === 'text') {
@@ -211,7 +233,7 @@ export const MockReading4Panel: React.FC<MockReading4PanelProps> = ({
                             : `Chỗ trống câu ${token.displayNumber}: chưa điền`
                         }
                         title={`Bấm để chuyển tới Câu ${token.displayNumber}`}
-                        className={`inline-flex items-baseline gap-1 mx-1 px-2 py-0.5 rounded-lg align-baseline transition-all cursor-pointer leading-snug ${
+                        className={`inline-flex items-baseline gap-1 mx-0.5 sm:mx-1 px-2 py-0.5 rounded-lg align-baseline transition-all cursor-pointer leading-snug ${
                           isFilled
                             ? isFocused
                               ? 'bg-blue-100 text-[#1E3A8A] border-2 border-[#1D4ED8] ring-2 ring-blue-300/70 shadow-xs font-bold'
@@ -236,14 +258,40 @@ export const MockReading4Panel: React.FC<MockReading4PanelProps> = ({
               ))
             ) : (
               parsedPassage.paragraphs.map((tokens, pIdx) => (
-                <p key={pIdx} className="text-[15px] leading-7 text-slate-800">
+                <p key={pIdx} className="text-[14.5px] sm:text-[15px] leading-7 text-slate-800">
                   {tokens.map((t) => (t.type === 'text' ? t.text : t.raw)).join('')}
                 </p>
               ))
             )}
           </div>
 
-          {parsedPassage.hasBlanks && (
+          {parsedPassage.hasBlanks && passageCollapsedOnMobile && (
+            <div className="xl:hidden flex flex-wrap items-center gap-1.5 pt-0.5">
+              {questions.map((q) => {
+                const examNum = q.index + 1;
+                const filledWord = getClozeFilledWord(q, answers[q.id]);
+                const isFocused = q.index === activeQuestionIndex;
+                return (
+                  <button
+                    key={`mini-blank-${q.id}`}
+                    type="button"
+                    onClick={() => handleBlankClick(q.index)}
+                    className={`px-2 py-1 rounded-lg font-mono text-xs border cursor-pointer transition-colors ${
+                      filledWord
+                        ? 'bg-blue-50 text-[#1D4ED8] border-blue-300 font-bold'
+                        : isFocused
+                        ? 'bg-blue-50/70 text-[#1D4ED8] border-dashed border-[#1D4ED8]'
+                        : 'bg-slate-50 text-slate-500 border-dashed border-slate-300'
+                    }`}
+                  >
+                    ({examNum}) {filledWord ?? '___'}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {parsedPassage.hasBlanks && !passageCollapsedOnMobile && (
             <div className="pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-slate-500">
               <span>Bấm trực tiếp vào chỗ trống trên đoạn văn để nhảy tới câu hỏi tương ứng.</span>
               <span className="inline-flex items-center gap-2 shrink-0">
@@ -409,27 +457,27 @@ export const MockReading4Panel: React.FC<MockReading4PanelProps> = ({
           })}
 
           {/* Part V Footer Navigation */}
-          <div className="bg-white/95 backdrop-blur-md border border-white ring-1 ring-slate-200/80 rounded-2xl px-4 py-3 shadow-[0_10px_24px_-16px_rgba(30,58,138,0.12)] flex flex-wrap items-center justify-between gap-2.5">
+          <div className="bg-white/95 backdrop-blur-md border border-white ring-1 ring-slate-200/80 rounded-2xl px-3.5 sm:px-4 py-3 shadow-[0_10px_24px_-16px_rgba(30,58,138,0.12)] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             {viewMode === 'single' ? (
               <>
                 <button
                   type="button"
                   onClick={onGoPrevSingle}
-                  className="min-h-[40px] px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  className="w-full sm:w-auto min-h-[42px] sm:min-h-[40px] px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                 >
-                  <ArrowLeft className="w-4 h-4" />
+                  <ArrowLeft className="w-4 h-4 shrink-0" />
                   <span>Câu trước</span>
                 </button>
-                <span className="font-mono text-xs font-semibold text-slate-500 tabular-nums">
+                <span className="font-mono text-xs font-semibold text-slate-500 tabular-nums text-center">
                   Câu {activeQuestion.index + 1} ({firstNum}–{lastNum})
                 </span>
                 <button
                   type="button"
                   onClick={onGoNextSingle}
-                  className="btn-3d btn-3d-blue min-h-[40px] px-4 py-2 rounded-xl text-white text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  className="btn-3d btn-3d-blue w-full sm:w-auto min-h-[42px] sm:min-h-[40px] px-4 py-2 rounded-xl text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <span>Câu tiếp theo</span>
-                  <ArrowRight className="w-4 h-4" />
+                  <ArrowRight className="w-4 h-4 shrink-0" />
                 </button>
               </>
             ) : (
@@ -437,19 +485,19 @@ export const MockReading4Panel: React.FC<MockReading4PanelProps> = ({
                 <button
                   type="button"
                   onClick={onGoToPrevPart}
-                  className="min-h-[40px] px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  className="w-full sm:w-auto min-h-[42px] sm:min-h-[40px] px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer text-center"
                 >
-                  <ArrowLeft className="w-4 h-4" />
+                  <ArrowLeft className="w-4 h-4 shrink-0" />
                   <span>Về {prevPartLabel}</span>
                 </button>
                 <button
                   type="button"
                   onClick={onGoToNextPart}
                   data-testid="reading4-next-part-btn"
-                  className="btn-3d btn-3d-blue min-h-[40px] px-4 py-2 rounded-xl text-white text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  className="btn-3d btn-3d-blue w-full sm:w-auto min-h-[42px] sm:min-h-[40px] px-4 py-2 rounded-xl text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer text-center"
                 >
                   <span>Sang {nextPartLabel}</span>
-                  <ArrowRight className="w-4 h-4" />
+                  <ArrowRight className="w-4 h-4 shrink-0" />
                 </button>
               </>
             )}

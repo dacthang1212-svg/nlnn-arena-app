@@ -23,6 +23,7 @@ import {
   isComboFireActive,
 } from '../../game/animations';
 import { formatPromptForSpeech, shuffleArray } from '../../game/engine';
+import { resolveBlankSlotValues, splitPromptByBlanks } from '../../game/blankRenderer';
 import {
   BOSS_COMBO_HEAL_AMOUNT,
   BOSS_COMBO_HEAL_STEP,
@@ -365,21 +366,11 @@ export const BossBattleGame: React.FC<BossBattleGameProps> = ({
 
   const comboFireOn = isComboFireActive(battle.combo);
 
-  const filledPrompt = (() => {
-    if (!feedback) return currentQuestion.prompt;
-    const blanks = currentQuestion.prompt.match(/_{2,}/g);
-    if (!blanks || blanks.length === 0) return currentQuestion.prompt;
-    const correctOpt = currentQuestion.options[currentQuestion.answerIndex];
-    if (blanks.length > 1) {
-      const parts = correctOpt.split(/\s*\/\s*/);
-      if (parts.length === blanks.length) {
-        let partIdx = 0;
-        return currentQuestion.prompt.replace(/_{2,}/g, () => `[${parts[partIdx++]}]`);
-      }
-      return currentQuestion.fullSentence;
-    }
-    return currentQuestion.prompt.replace(/_{2,}/, `[${correctOpt}]`);
-  })();
+  const promptParts = splitPromptByBlanks(currentQuestion.prompt);
+  const blankCount = Math.max(0, promptParts.length - 1);
+  const blankSlotValues = feedback
+    ? resolveBlankSlotValues(currentQuestion.options[currentQuestion.answerIndex], blankCount)
+    : resolveBlankSlotValues(null, blankCount);
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] flex flex-col">
@@ -659,10 +650,37 @@ export const BossBattleGame: React.FC<BossBattleGameProps> = ({
           </div>
 
           <h2
-            className="font-display text-lg sm:text-2xl font-bold text-slate-900 leading-snug"
+            className="font-display text-lg sm:text-2xl font-bold text-slate-900 leading-snug break-words"
             data-testid="boss-question-prompt"
           >
-            {filledPrompt}
+            {blankCount > 0 ? (
+              promptParts.map((part, pIdx) => {
+                const filledValue = blankSlotValues[pIdx] ?? null;
+                return (
+                  <React.Fragment key={pIdx}>
+                    {part}
+                    {pIdx < blankCount && (
+                      <span
+                        data-blank-slot={pIdx}
+                        className={`inline-block max-w-full break-words px-2 sm:px-2.5 py-0.5 mx-0.5 sm:mx-1 rounded-md border-b-2 font-mono text-[15px] sm:text-xl align-baseline ${
+                          feedback &&
+                          (feedback.resolution.outcome === 'crit' ||
+                            feedback.resolution.outcome === 'hit')
+                            ? 'bg-emerald-50 border-emerald-600 text-emerald-800'
+                            : feedback
+                            ? 'bg-red-50 border-red-600 text-red-800'
+                            : 'bg-blue-50 border-blue-500 text-blue-700'
+                        }`}
+                      >
+                        {filledValue ?? '______'}
+                      </span>
+                    )}
+                  </React.Fragment>
+                );
+              })
+            ) : (
+              currentQuestion.prompt
+            )}
           </h2>
 
           {/* 2x2 Answer Grid */}

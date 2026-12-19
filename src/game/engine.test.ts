@@ -37,14 +37,18 @@ import {
   roundScore2,
 } from './modesEngine';
 import {
+  filterAndSortPersonalRecords,
   formatDurationShort,
+  formatRecordDateTime,
   getAvatarInitials,
   getDisplayName,
   getGreetingHeadline,
+  recordPersonalRecordEntry,
   renameUserLeaderboardEntries,
   upsertBestLeaderboardEntry,
   validateStudentName,
 } from './profile';
+import { resolveBlankSlotValues, splitPromptByBlanks } from './blankRenderer';
 import {
   GRAMMAR_SECTIONS,
   GRAMMAR_TOPICS,
@@ -1281,6 +1285,163 @@ test('Part II Reading 1 Sign matching tables draw cohesive official 5-pair sets 
   const fallback = selectCohesiveSignSet(customSigns);
   assert.equal(fallback.items.length, 5);
 });
+
+test('Personal Records removes all mock students, preserves multi-run history, and sorts/filters cleanly', () => {
+  // 1. Verify zero hardcoded mock student accounts remain in LeaderboardView.tsx
+  const leaderboardSource = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'components', 'LeaderboardView.tsx'),
+    'utf8'
+  );
+  const bannedMockTokens = [
+    'PEER_RECORDS',
+    'Nguyễn Minh Anh',
+    'Phạm Gia Huy',
+    'Trần Hoàng Nam',
+    'Lê Thảo Vy',
+    'Đỗ Ngọc Hân',
+    'Vũ Đức Mạnh',
+  ];
+  for (const token of bannedMockTokens) {
+    assert.equal(
+      leaderboardSource.includes(token),
+      false,
+      `Mock token "${token}" must not exist in LeaderboardView.tsx`
+    );
+  }
+  assert.ok(
+    leaderboardSource.includes('Lưu cục bộ trên trình duyệt này'),
+    'Local-only browser storage note must be present'
+  );
+
+  // 2. recordPersonalRecordEntry preserves prior stored runs, appends new runs, and filters defensive peer-* IDs
+  const legacySaved = [
+    {
+      id: 'user-mockExam-A1',
+      studentName: 'Tên cũ',
+      mode: 'mockExam' as const,
+      level: 'A1' as const,
+      score: 760,
+      examScore10: 7.6,
+      accuracy: 76,
+      durationSec: 1800,
+      completedAt: 1700000000000,
+      isCurrentUser: true,
+    },
+    {
+      id: 'peer-legacy-fake',
+      studentName: 'Fake User',
+      mode: 'survival' as const,
+      level: 'A1' as const,
+      score: 9999,
+      accuracy: 99,
+      durationSec: 100,
+      completedAt: 1700000001000,
+    },
+  ];
+
+  const afterRun1 = recordPersonalRecordEntry(legacySaved, {
+    id: 'run-mockExam-A1-2',
+    studentName: 'Minh Khôi',
+    mode: 'mockExam',
+    level: 'A1',
+    score: 840,
+    examScore10: 8.4,
+    accuracy: 84,
+    durationSec: 1620,
+    completedAt: 1700000050000,
+    isCurrentUser: true,
+  });
+  assert.equal(afterRun1.length, 2, 'Legacy peer-* removed while existing real run is preserved');
+  assert.ok(
+    afterRun1.every((e) => e.studentName === 'Minh Khôi'),
+    'Existing real runs sync to latest student display name'
+  );
+
+  const afterRun2 = recordPersonalRecordEntry(afterRun1, {
+    id: 'run-fastMatch-A2-1',
+    studentName: 'Minh Khôi',
+    mode: 'fastMatch',
+    level: 'A2',
+    score: 1450,
+    accuracy: 92,
+    durationSec: 54,
+    completedAt: 1700000090000,
+    isCurrentUser: true,
+  });
+
+  const afterRun3 = recordPersonalRecordEntry(afterRun2, {
+    id: 'run-fastMatch-A2-2',
+    studentName: 'Minh Khôi',
+    mode: 'fastMatch',
+    level: 'A2',
+    score: 1450,
+    accuracy: 95,
+    durationSec: 41,
+    completedAt: 1700000120000,
+    isCurrentUser: true,
+  });
+  assert.equal(afterRun3.length, 4);
+
+  // 3. filterAndSortPersonalRecords sorts highest score first and faster duration on ties
+  const allSorted = filterAndSortPersonalRecords(afterRun3, 'all', 'ALL');
+  assert.deepEqual(
+    allSorted.map((e) => e.id),
+    ['run-fastMatch-A2-2', 'run-fastMatch-A2-1', 'run-mockExam-A1-2', 'user-mockExam-A1']
+  );
+
+  const mockA1 = filterAndSortPersonalRecords(afterRun3, 'mockExam', 'A1');
+  assert.deepEqual(
+    mockA1.map((e) => e.examScore10),
+    [8.4, 7.6]
+  );
+
+  const emptyScramble = filterAndSortPersonalRecords(afterRun3, 'scramble', 'A1');
+  assert.equal(emptyScramble.length, 0);
+
+  // 4. formatRecordDateTime outputs clean date-time and handles invalid timestamps safely
+  const formatted = formatRecordDateTime(Date.UTC(2026, 2, 15, 9, 30));
+  assert.ok(formatted.includes('2026') && formatted.includes('·'), `Unexpected format: ${formatted}`);
+  assert.equal(formatRecordDateTime(0), '—');
+});
+
+test('Multi-blank Part III slot resolver splits "X / Y" cleanly by slot index across all A1 & A2 bank items', () => {
+  // 1. Explicit examples from user brief
+  assert.deepEqual(resolveBlankSlotValues('Have / done', 2), ['Have', 'done']);
+  assert.deepEqual(resolveBlankSlotValues('bought / showed', 2), ['bought', 'showed']);
+  assert.deepEqual(resolveBlankSlotValues('How long / Since', 2), ['How long', 'Since']);
+
+  // 2. Single-blank questions MUST keep the full answer unchanged (even if it contains '/')
+  assert.deepEqual(resolveBlankSlotValues('a / an', 1), ['a / an']);
+  assert.deepEqual(resolveBlankSlotValues('went', 1), ['went']);
+
+  // 3. Unanswered or missing slot never duplicates the whole compound answer
+  assert.deepEqual(resolveBlankSlotValues(null, 2), [null, null]);
+  assert.deepEqual(resolveBlankSlotValues('onlyOnePart', 2), ['onlyOnePart', null]);
+
+  // 4. Every 2-blank MCQ across A1 & A2 in DEFAULT_QUESTION_BANK resolves to 2 distinct non-slash slot values
+  const multiBlankMcqs = DEFAULT_QUESTION_BANK.mcq.filter(
+    (q) => splitPromptByBlanks(q.prompt).length - 1 >= 2
+  );
+  assert.ok(multiBlankMcqs.length >= 40, `Expected >=40 multi-blank MCQs, got ${multiBlankMcqs.length}`);
+
+  for (const q of multiBlankMcqs) {
+    const blankCount = splitPromptByBlanks(q.prompt).length - 1;
+    for (const opt of q.options) {
+      const slots = resolveBlankSlotValues(opt, blankCount);
+      assert.equal(slots.length, blankCount, `Slot count mismatch on ${q.id}`);
+      for (const val of slots) {
+        assert.ok(val && val.length > 0, `Empty slot value for option "${opt}" on ${q.id}`);
+        assert.equal(
+          val.includes('/'),
+          false,
+          `Compound slash leaked into individual slot "${val}" on ${q.id}`
+        );
+      }
+    }
+  }
+});
+
+
 
 
 

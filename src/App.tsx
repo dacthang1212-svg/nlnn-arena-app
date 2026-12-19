@@ -24,8 +24,8 @@ import {
 } from './game/engine';
 import {
   getDisplayName,
+  recordPersonalRecordEntry,
   renameUserLeaderboardEntries,
-  upsertBestLeaderboardEntry,
 } from './game/profile';
 import { mergeQuestionBanks } from './game/importer';
 import {
@@ -290,9 +290,10 @@ export default function App() {
         return nextProgress;
       });
 
-      // Automatically sync personal best record into localStorage Leaderboard
+      // Automatically record every completed run into local Personal Records
+      const nowTs = Date.now();
       const entry: LeaderboardEntry = {
-        id: `user-${activeMode}-${level}`,
+        id: `run-${activeMode}-${level}-${nowTs}-${Math.random().toString(36).slice(2, 6)}`,
         studentName: getDisplayName(studentProfile),
         mode: activeMode,
         level,
@@ -300,11 +301,11 @@ export default function App() {
         examScore10: built.examScore10,
         accuracy: built.accuracy,
         durationSec: Math.max(1, Math.round(built.durationSec)),
-        completedAt: Date.now(),
+        completedAt: nowTs,
         isCurrentUser: true,
       };
       setLeaderboardEntries((prev) => {
-        const updated = upsertBestLeaderboardEntry(prev, entry);
+        const updated = recordPersonalRecordEntry(prev, entry);
         saveLeaderboardEntries(updated);
         return updated;
       });
@@ -512,6 +513,7 @@ export default function App() {
               studentProfile={studentProfile}
               userEntries={leaderboardEntries}
               onStartMode={(mode) => handleStartMode(mode)}
+              onReturnLobby={handleReturnLobby}
               onOpenEditName={() => setNameModalMode('edit')}
             />
           )}

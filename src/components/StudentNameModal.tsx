@@ -90,8 +90,8 @@ export const StudentNameModal: React.FC<StudentNameModalProps> = ({
 
         <p className="text-sm text-slate-600 leading-relaxed mb-4">
           {mode === 'onboarding'
-            ? 'Nhập tên của bạn để lưu tiến độ cá nhân trên trình duyệt và ghi danh điểm cao vào Bảng xếp hạng.'
-            : 'Tên mới sẽ được cập nhật ngay trên giao diện và các thành tích của bạn trên Bảng xếp hạng.'}
+            ? 'Nhập tên của bạn để lưu tiến độ cá nhân trên trình duyệt và ghi lại thành tích vào Bảng kỷ lục cá nhân.'
+            : 'Tên mới sẽ được cập nhật ngay trên giao diện và các thành tích của bạn trên Bảng kỷ lục cá nhân.'}
         </p>
 
         <form onSubmit={handleSubmit} className="space-y-3.5" noValidate>

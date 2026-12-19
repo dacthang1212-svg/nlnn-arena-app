@@ -253,13 +253,13 @@ export const MockCommunicationPanel: React.FC<MockCommunicationPanelProps> = ({
                     </p>
                   </button>
 
-                  {/* Quick-Pick [A] [B] [C] [D] [E] Buttons */}
+                  {/* Quick-Pick [A] [B] [C] [D] [E] Buttons (44px+ touch targets on mobile) */}
                   <div
                     className="flex flex-wrap items-center gap-1.5 pt-0.5"
                     role="group"
                     aria-label={`Chọn nhanh đáp án A đến E cho Câu ${examNum}`}
                   >
-                    <span className="text-[11px] font-medium text-slate-500 mr-1">
+                    <span className="w-full sm:w-auto text-[11px] font-medium text-slate-500 sm:mr-1">
                       Chọn nhanh:
                     </span>
                     {sharedOptions.map((optText, optIdx) => {
@@ -277,7 +277,7 @@ export const MockCommunicationPanel: React.FC<MockCommunicationPanelProps> = ({
                           aria-pressed={isSelected}
                           aria-label={`Câu ${examNum} chọn đáp án ${letter}: ${optText}`}
                           data-testid={`comm-q${examNum}-btn-${letter}`}
-                          className={`min-w-[36px] h-8 px-2.5 rounded-lg border font-mono text-xs font-bold inline-flex items-center justify-center cursor-pointer transition-all ${
+                          className={`min-w-[44px] min-h-[44px] sm:min-w-[38px] sm:min-h-[36px] px-2.5 rounded-lg border font-mono text-xs font-bold inline-flex items-center justify-center cursor-pointer transition-all ${
                             isSelected
                               ? 'bg-[#1D4ED8] border-[#1D4ED8] text-white shadow-[0_3px_10px_-3px_rgba(29,78,216,0.55)]'
                               : isUsedElsewhere
@@ -395,14 +395,14 @@ export const MockCommunicationPanel: React.FC<MockCommunicationPanelProps> = ({
       </div>
 
       {/* Bottom Part Navigation Footer */}
-      <div className="bg-white/95 backdrop-blur-md border border-white ring-1 ring-slate-200/80 rounded-2xl px-4 sm:px-5 py-3 shadow-[0_10px_24px_-16px_rgba(30,58,138,0.12)] flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-white/95 backdrop-blur-md border border-white ring-1 ring-slate-200/80 rounded-2xl px-3.5 sm:px-5 py-3 shadow-[0_10px_24px_-16px_rgba(30,58,138,0.12)] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
         <button
           type="button"
           onClick={onGoToPrevPart}
           data-testid="comm-prev-part-btn"
-          className="min-h-[42px] px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+          className="w-full sm:w-auto min-h-[44px] sm:min-h-[42px] px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer text-center"
         >
-          <ArrowLeft className="w-4 h-4" />
+          <ArrowLeft className="w-4 h-4 shrink-0" />
           <span>Về {prevPartLabel}</span>
         </button>
 
@@ -414,10 +414,10 @@ export const MockCommunicationPanel: React.FC<MockCommunicationPanelProps> = ({
           type="button"
           onClick={onGoToNextPart}
           data-testid="comm-next-part-btn"
-          className="btn-3d btn-3d-blue min-h-[42px] px-5 py-2 rounded-xl text-white text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+          className="btn-3d btn-3d-blue w-full sm:w-auto min-h-[44px] sm:min-h-[42px] px-4 sm:px-5 py-2 rounded-xl text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer text-center"
         >
           <span>Sang {nextPartLabel}</span>
-          <ArrowRight className="w-4 h-4" />
+          <ArrowRight className="w-4 h-4 shrink-0" />
         </button>
       </div>
     </section>

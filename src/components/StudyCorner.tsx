@@ -27,6 +27,7 @@ import {
   filterByLevelAndCognitive,
   formatPromptForSpeech,
 } from '../game/engine';
+import { resolveBlankSlotValues, splitPromptByBlanks } from '../game/blankRenderer';
 import {
   GRAMMAR_TOPICS,
   GrammarTopicRef,
@@ -67,31 +68,32 @@ function createSeededRng(seedStr: string): () => number {
 }
 
 function renderMcqPrompt(item: McqQuestion, showAnswer: boolean) {
-  const parts = item.prompt.split('_____');
-  if (parts.length <= 1) {
+  const parts = splitPromptByBlanks(item.prompt);
+  const blankCount = Math.max(0, parts.length - 1);
+  if (blankCount === 0) {
     return <span>{item.prompt}</span>;
   }
 
   const answerText = item.options[item.answerIndex] ?? '';
-  const blankAnswers =
-    parts.length > 2 && answerText.includes('/')
-      ? answerText.split('/').map((s) => s.trim())
-      : [answerText];
+  const blankAnswers = showAnswer
+    ? resolveBlankSlotValues(answerText, blankCount)
+    : resolveBlankSlotValues(null, blankCount);
 
   return (
     <>
       {parts.map((part, idx) => (
         <React.Fragment key={idx}>
           {part}
-          {idx < parts.length - 1 && (
+          {idx < blankCount && (
             <span
-              className={`inline-block mx-1 px-2 py-0.5 rounded-md border text-[0.95em] font-semibold align-baseline ${
+              data-blank-slot={idx}
+              className={`inline-block max-w-full break-words mx-0.5 sm:mx-1 px-2 py-0.5 rounded-md border text-[0.95em] font-semibold align-baseline ${
                 showAnswer
                   ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
                   : 'bg-slate-100 border-slate-300 text-slate-400 tracking-widest'
               }`}
             >
-              {showAnswer ? blankAnswers[idx] ?? answerText : '_____'}
+              {blankAnswers[idx] ?? '_____'}
             </span>
           )}
         </React.Fragment>

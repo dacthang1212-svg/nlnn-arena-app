@@ -37,7 +37,7 @@ const NAV_ITEMS: {
   { id: 'study', label: 'Góc Ôn Tập', icon: BookOpen },
   { id: 'mockExam', label: 'Thi thử & Đề thi', icon: FileCheck2 },
   { id: 'stats', label: 'Thống kê tiến độ', icon: BarChart3 },
-  { id: 'leaderboard', label: 'Bảng xếp hạng', icon: Trophy },
+  { id: 'leaderboard', label: 'Kỷ lục cá nhân', icon: Trophy },
 ];
 
 export const AppShell: React.FC<AppShellProps> = ({

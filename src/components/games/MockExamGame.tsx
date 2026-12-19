@@ -4,8 +4,11 @@ import {
   ArrowRight,
   BookOpenText,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Flag,
+  ListChecks,
   Pause,
   RotateCcw,
   Send,
@@ -22,6 +25,7 @@ import {
   QuestionBank,
 } from '../../types/game';
 import { createScrambledTiles, WordTile } from '../../game/engine';
+import { resolveBlankSlotValues, splitPromptByBlanks } from '../../game/blankRenderer';
 import {
   FIVE_SKILL_TIME_GUIDE,
   generateMockExamPaper,
@@ -244,6 +248,7 @@ export const MockExamGame: React.FC<MockExamGameProps> = ({
   }, [listeningSegmentsMap]);
 
   const [currentIdx, setCurrentIdx] = useState(0);
+  const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
   const [answers, setAnswers] = useState<Record<string, MockExamAnswer>>({});
   const [scrambleTileSelections, setScrambleTileSelections] = useState<Record<string, WordTile[]>>(
     {}
@@ -867,7 +872,13 @@ export const MockExamGame: React.FC<MockExamGameProps> = ({
 
   const isUrgent = timeLeftSec <= 300;
   const isWarning = timeLeftSec <= 600 && !isUrgent;
-  const promptParts = currentQuestion.prompt.split('_____');
+  const promptParts = splitPromptByBlanks(currentQuestion.prompt);
+  const blankCount = Math.max(0, promptParts.length - 1);
+  const chosenOptionText =
+    chosenOptionIdx !== null && currentQuestion.options
+      ? currentQuestion.options[chosenOptionIdx]
+      : null;
+  const mcqBlankSlotValues = resolveBlankSlotValues(chosenOptionText, blankCount);
 
   const activeAudioKey = getAudioKeyForQuestion(currentQuestion);
   const activeListeningState = activeAudioKey
@@ -920,11 +931,14 @@ export const MockExamGame: React.FC<MockExamGameProps> = ({
   const activeBlankNum = activeBlankMatch ? Number(activeBlankMatch[1]) : null;
 
   return (
-    <div className="min-h-screen flex flex-col bg-daylight-glass" data-testid="mock-exam-room">
+    <div
+      className="min-h-screen flex flex-col bg-daylight-glass overflow-x-clip"
+      data-testid="mock-exam-room"
+    >
       {/* Exam Top Bar */}
-      <header className="sticky top-0 z-20 bg-white/90 backdrop-blur-xl border-b border-blue-100/90 px-3 sm:px-6 py-2.5 shadow-[0_6px_20px_-14px_rgba(30,58,138,0.18)]">
+      <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-xl border-b border-blue-100/90 px-2.5 sm:px-6 py-2 sm:py-2.5 shadow-[0_6px_20px_-14px_rgba(30,58,138,0.18)]">
         <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 sm:gap-4">
-          <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
             <button
               type="button"
               onClick={onPause}
@@ -934,10 +948,11 @@ export const MockExamGame: React.FC<MockExamGameProps> = ({
               <Pause className="w-4 h-4" />
             </button>
             <div className="min-w-0">
-              <div className="font-display font-extrabold text-sm sm:text-base text-slate-900 truncate flex items-center gap-2">
-                <span>Thi thử chuẩn cấu trúc · Bậc {level}</span>
+              <div className="font-display font-extrabold text-[13.5px] sm:text-base text-slate-900 truncate flex items-center gap-2">
+                <span className="sm:hidden">Thi thử Bậc {level}</span>
+                <span className="hidden sm:inline">Thi thử chuẩn cấu trúc · Bậc {level}</span>
                 <span
-                  className={`hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono font-bold ${
+                  className={`hidden md:inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono font-bold ${
                     level === 'A1'
                       ? 'bg-blue-50 text-[#1D4ED8] border border-blue-200'
                       : 'bg-amber-50 text-amber-800 border border-amber-200'
@@ -947,17 +962,20 @@ export const MockExamGame: React.FC<MockExamGameProps> = ({
                 </span>
               </div>
               <div
-                className="text-xs text-slate-500 font-mono tabular-nums truncate"
+                className="text-[11px] sm:text-xs text-slate-500 font-mono tabular-nums truncate"
                 data-testid="mock-exam-spec-meta"
               >
-                Đã làm {answeredCount}/{paper.length} câu · {examSpec.scoringNoteVi}
+                <span>
+                  Đã làm {answeredCount}/{paper.length}
+                </span>
+                <span className="hidden sm:inline"> câu · {examSpec.scoringNoteVi}</span>
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
             <div
-              className={`px-3 py-1.5 rounded-xl border font-mono font-bold text-sm sm:text-base tabular-nums inline-flex items-center gap-1.5 shadow-2xs ${
+              className={`px-2.5 sm:px-3 py-1.5 rounded-xl border font-mono font-bold text-xs sm:text-base tabular-nums inline-flex items-center gap-1 sm:gap-1.5 shadow-2xs ${
                 isUrgent
                   ? 'bg-red-50 border-red-300 text-red-700 animate-pulse'
                   : isWarning
@@ -966,7 +984,7 @@ export const MockExamGame: React.FC<MockExamGameProps> = ({
               }`}
               data-testid="mock-exam-timer"
             >
-              <Clock className="w-4 h-4 shrink-0 text-[#1D4ED8]" />
+              <Clock className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 text-[#1D4ED8]" />
               <span>{formatClock(timeLeftSec)}</span>
             </div>
 
@@ -974,7 +992,7 @@ export const MockExamGame: React.FC<MockExamGameProps> = ({
               type="button"
               onClick={onToggleMute}
               aria-label={muted ? 'Bật âm thanh' : 'Tắt âm thanh'}
-              className="w-10 h-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 flex items-center justify-center shrink-0 cursor-pointer shadow-2xs"
+              className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 flex items-center justify-center shrink-0 cursor-pointer shadow-2xs"
             >
               {muted ? (
                 <VolumeX className="w-4 h-4 text-slate-400" />
@@ -987,7 +1005,7 @@ export const MockExamGame: React.FC<MockExamGameProps> = ({
               type="button"
               onClick={handleOpenSubmitConfirm}
               data-testid="mock-exam-submit-open"
-              className="btn-3d btn-3d-blue min-h-[40px] px-3.5 sm:px-4 py-2 rounded-xl text-white text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              className="btn-3d btn-3d-blue min-h-[38px] sm:min-h-[40px] px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl text-white text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <Send className="w-3.5 h-3.5" />
               <span>Nộp bài</span>
@@ -996,16 +1014,16 @@ export const MockExamGame: React.FC<MockExamGameProps> = ({
         </div>
       </header>
 
-      {/* 5-Skill Recommended Time Allocation Bar */}
-      <div className="w-full max-w-7xl mx-auto px-3 sm:px-6 pt-4">
+      {/* 5-Skill Recommended Time Allocation Bar (smooth horizontal scroll on mobile, wrapped on desktop) */}
+      <div className="w-full max-w-7xl mx-auto px-2.5 sm:px-6 pt-3 sm:pt-4 space-y-2.5">
         <div
           data-testid="mock-skill-time-bar"
-          className="bg-white/90 backdrop-blur-md border border-white ring-1 ring-blue-100/90 rounded-2xl px-3.5 py-2.5 shadow-[0_8px_20px_-14px_rgba(30,58,138,0.16)] flex flex-wrap items-center justify-between gap-2"
+          className="bg-white/90 backdrop-blur-md border border-white ring-1 ring-blue-100/90 rounded-2xl px-3 sm:px-3.5 py-2 sm:py-2.5 shadow-[0_8px_20px_-14px_rgba(30,58,138,0.16)] flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2"
         >
-          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 whitespace-nowrap">
+          <span className="hidden sm:inline text-[11px] font-bold uppercase tracking-wider text-slate-500 whitespace-nowrap">
             Phân bổ 5 kỹ năng gợi ý:
           </span>
-          <div className="flex flex-wrap items-center gap-1.5 flex-1 sm:justify-end">
+          <div className="flex flex-nowrap sm:flex-wrap items-center gap-1.5 overflow-x-auto pb-0.5 sm:pb-0 -mx-0.5 px-0.5 flex-1 sm:justify-end">
             {FIVE_SKILL_TIME_GUIDE.map((skill) => {
               const isActive = currentQuestion.skillKey === skill.skillKey;
               const stats = skillProgressMap[skill.skillKey];
@@ -1019,14 +1037,14 @@ export const MockExamGame: React.FC<MockExamGameProps> = ({
                   }}
                   data-skill-key={skill.skillKey}
                   data-active={isActive ? 'true' : 'false'}
-                  className={`px-2.5 py-1.5 rounded-xl text-[11.5px] font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap border ${
+                  className={`min-h-[36px] px-2.5 py-1.5 rounded-xl text-[11.5px] font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0 border ${
                     isActive
                       ? 'bg-gradient-to-r from-[#2563EB] to-[#1D4ED8] border-[#1D4ED8] text-white shadow-[0_4px_12px_-3px_rgba(29,78,216,0.45)]'
                       : 'bg-slate-50/90 border-slate-200/80 text-slate-600 hover:bg-blue-50/70 hover:text-[#1D4ED8] hover:border-blue-200'
                   }`}
                 >
                   <span>
-                    {skill.label} ({skill.suggestedMinutes} phút)
+                    {skill.label} ({skill.suggestedMinutes}p)
                   </span>
                   <span
                     className={`font-mono text-[10.5px] px-1.5 py-0.2 rounded-md tabular-nums ${
@@ -1039,6 +1057,118 @@ export const MockExamGame: React.FC<MockExamGameProps> = ({
               );
             })}
           </div>
+        </div>
+
+        {/* Mobile Collapsible Answer Sheet Drawer (lg:hidden) */}
+        <div className="lg:hidden bg-white/95 backdrop-blur-md border border-white ring-1 ring-slate-200/85 rounded-2xl shadow-[0_8px_20px_-14px_rgba(30,58,138,0.14)] overflow-hidden">
+          <button
+            type="button"
+            data-testid="mobile-answer-sheet-toggle"
+            aria-expanded={mobileSheetOpen}
+            onClick={() => setMobileSheetOpen((prev) => !prev)}
+            className="w-full min-h-[44px] px-3.5 py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer hover:bg-slate-50/70 transition-colors"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <ListChecks className="w-4 h-4 text-[#1D4ED8] shrink-0" />
+              <span className="font-display text-xs sm:text-sm font-extrabold text-slate-900 truncate">
+                Phiếu trả lời ({paper.length} câu · {examSpec.partCount} Part)
+              </span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="font-mono text-xs font-bold text-[#1D4ED8] bg-blue-50 border border-blue-200/70 px-2 py-0.5 rounded-md tabular-nums">
+                {answeredCount}/{paper.length}
+              </span>
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600">
+                <span>{mobileSheetOpen ? 'Thu gọn' : 'Mở nhanh'}</span>
+                {mobileSheetOpen ? (
+                  <ChevronUp className="w-4 h-4" />
+                ) : (
+                  <ChevronDown className="w-4 h-4" />
+                )}
+              </span>
+            </div>
+          </button>
+
+          {mobileSheetOpen && (
+            <div
+              data-testid="mobile-answer-sheet-panel"
+              className="px-3.5 pb-3.5 pt-2 border-t border-slate-100 space-y-3"
+            >
+              <div className="space-y-3 max-h-[42vh] overflow-y-auto pr-1">
+                {sectionGroups.map((group) => (
+                  <div key={`mob-${group.key}`} data-part-group={group.key}>
+                    <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-slate-600 mb-1.5">
+                      <span className="truncate">
+                        {group.title} ({group.start + 1}–{group.end})
+                      </span>
+                      <span className="font-mono text-[10px] text-amber-800 bg-amber-50 border border-amber-200/70 px-1.5 py-0.5 rounded-sm shrink-0">
+                        {formatWeightVi(group.weight)}/câu
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-5 gap-1.5">
+                      {paper.slice(group.start, group.end).map((q) => {
+                        const isCurrent = q.index === currentIdx;
+                        const ans = answers[q.id];
+                        const isAnswered =
+                          Boolean(ans) && (ans.kind === 'choice' || ans.words.length > 0);
+                        const isFlagged = Boolean(flaggedIds[q.id]);
+
+                        let cellStyle =
+                          'bg-slate-50 border-slate-200 text-slate-600 hover:border-slate-400';
+                        if (isCurrent) {
+                          cellStyle = 'bg-[#1D4ED8] border-[#1D4ED8] text-white font-bold shadow-xs';
+                        } else if (isFlagged) {
+                          cellStyle = 'bg-amber-50 border-amber-400 text-amber-900 font-bold';
+                        } else if (isAnswered) {
+                          cellStyle = 'bg-emerald-50 border-emerald-400 text-emerald-900 font-semibold';
+                        }
+
+                        return (
+                          <button
+                            key={`mob-${q.id}`}
+                            type="button"
+                            onClick={() => {
+                              handleJumpToIndex(q.index);
+                              setMobileSheetOpen(false);
+                            }}
+                            aria-label={`Đi tới câu ${q.index + 1}`}
+                            className={`min-h-[38px] rounded-lg border font-mono text-xs tabular-nums flex items-center justify-center cursor-pointer transition-colors ${cellStyle}`}
+                          >
+                            {q.index + 1}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                <div className="flex items-center gap-3">
+                  <span className="inline-flex items-center gap-1">
+                    <span className="w-2.5 h-2.5 rounded-xs bg-emerald-500 inline-block" /> Đã làm
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="w-2.5 h-2.5 rounded-xs bg-amber-400 inline-block" /> Xem lại
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="w-2.5 h-2.5 rounded-xs bg-slate-200 inline-block" /> Chưa làm
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileSheetOpen(false);
+                    handleOpenSubmitConfirm();
+                  }}
+                  className="min-h-[36px] px-3 py-1 rounded-lg bg-slate-900 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Nộp bài</span>
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
@@ -1228,20 +1358,28 @@ export const MockExamGame: React.FC<MockExamGameProps> = ({
           {/* Question Prompt */}
           <div>
             <div className="text-xs font-medium text-slate-500 mb-1.5">{currentQuestion.topic}</div>
-            <h2 className="font-display text-lg sm:text-[22px] font-bold text-slate-900 leading-snug text-balance">
-              {currentQuestion.kind === 'mcq' && promptParts.length > 1 ? (
-                promptParts.map((part, pIdx) => (
-                  <React.Fragment key={pIdx}>
-                    {part}
-                    {pIdx < promptParts.length - 1 && (
-                      <span className="inline-block px-2.5 py-0.5 mx-1 rounded-md border-b-2 border-blue-500 bg-blue-50 text-blue-800 font-mono text-base sm:text-xl align-baseline">
-                        {chosenOptionIdx !== null && currentQuestion.options
-                          ? currentQuestion.options[chosenOptionIdx]
-                          : '______'}
-                      </span>
-                    )}
-                  </React.Fragment>
-                ))
+            <h2
+              className="font-display text-lg sm:text-[22px] font-bold text-slate-900 leading-snug text-balance break-words"
+              data-testid="mock-exam-prompt"
+            >
+              {currentQuestion.kind === 'mcq' && blankCount > 0 ? (
+                promptParts.map((part, pIdx) => {
+                  const slotValue = mcqBlankSlotValues[pIdx] ?? null;
+                  return (
+                    <React.Fragment key={pIdx}>
+                      {part}
+                      {pIdx < blankCount && (
+                        <span
+                          data-testid={`mcq-blank-slot-${pIdx}`}
+                          data-blank-slot={pIdx}
+                          className="inline-block max-w-full break-words px-2 sm:px-2.5 py-0.5 mx-0.5 sm:mx-1 rounded-md border-b-2 border-blue-500 bg-blue-50 text-blue-800 font-mono text-[15px] sm:text-xl align-baseline leading-snug"
+                        >
+                          {slotValue ?? '______'}
+                        </span>
+                      )}
+                    </React.Fragment>
+                  );
+                })
               ) : (
                 currentQuestion.prompt
               )}
@@ -1371,9 +1509,9 @@ export const MockExamGame: React.FC<MockExamGameProps> = ({
         </section>
         )}
 
-        {/* Right Dynamic Answer Sheet Panel (50q / 7 Parts for A1 · 70q / 8 Parts for A2) */}
+        {/* Right Dynamic Answer Sheet Panel (Desktop sticky sidebar; mobile uses collapsible drawer above) */}
         <aside
-          className="bg-white/95 backdrop-blur-md border border-white ring-1 ring-slate-200/80 rounded-2xl p-4 sm:p-5 shadow-[0_14px_34px_-16px_rgba(30,58,138,0.14)] space-y-4 lg:sticky lg:top-[76px]"
+          className="hidden lg:block bg-white/95 backdrop-blur-md border border-white ring-1 ring-slate-200/80 rounded-2xl p-4 sm:p-5 shadow-[0_14px_34px_-16px_rgba(30,58,138,0.14)] space-y-4 lg:sticky lg:top-[76px]"
           aria-label={`Danh sách ${paper.length} câu hỏi đề thi thử bậc ${level}`}
           data-testid="mock-exam-navigator"
         >

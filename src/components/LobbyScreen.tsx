@@ -741,7 +741,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
             </div>
 
             <p className="text-[13px] text-slate-600 leading-relaxed">
-              Trả lời liên tục không giới hạn số câu với 3 mạng, thời gian rút ngắn dần theo chuỗi combo để đua top bảng xếp hạng.
+              Trả lời liên tục không giới hạn số câu với 3 mạng, thời gian rút ngắn dần theo chuỗi combo để lập kỷ lục cá nhân.
             </p>
           </div>
 
@@ -756,12 +756,12 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
         </article>
       </section>
 
-      {/* 4. Compact 3D Keycap Keyboard Shortcuts Footer */}
+      {/* 4. Compact 3D Keycap Keyboard Shortcuts Footer (desktop shortcuts hidden on small touch screens) */}
       <footer
         className="mt-auto pt-3 border-t border-blue-100/90 flex flex-wrap items-center justify-between gap-2.5 text-xs text-slate-500"
         data-testid="shortcuts-footer"
       >
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <div className="hidden md:flex flex-wrap items-center gap-x-3 gap-y-1.5">
           <span className="inline-flex items-center gap-1.5">
             <kbd className="kbd-3d">Enter</kbd>
             <span>Tiếp tục</span>

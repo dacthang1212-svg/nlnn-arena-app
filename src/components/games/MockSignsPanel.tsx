@@ -258,13 +258,13 @@ export const MockSignsPanel: React.FC<MockSignsPanelProps> = ({
                     </p>
                   </button>
 
-                  {/* Quick-Pick [A] [B] [C] [D] [E] Buttons */}
+                  {/* Quick-Pick [A] [B] [C] [D] [E] Buttons (44px+ touch targets on mobile) */}
                   <div
                     className="flex flex-wrap items-center gap-1.5 pt-0.5"
                     role="group"
                     aria-label={`Chọn nhanh biển báo A đến E cho Câu ${examNum}`}
                   >
-                    <span className="text-[11px] font-medium text-slate-500 mr-1">
+                    <span className="w-full sm:w-auto text-[11px] font-medium text-slate-500 sm:mr-1">
                       Chọn nhanh:
                     </span>
                     {sharedSigns.map((sign, optIdx) => {
@@ -281,7 +281,7 @@ export const MockSignsPanel: React.FC<MockSignsPanelProps> = ({
                           aria-pressed={isSelected}
                           aria-label={`Câu ${examNum} chọn biển báo ${letter}: ${sign.signHeadline}`}
                           data-testid={`sign-q${examNum}-btn-${letter}`}
-                          className={`min-w-[36px] h-8 px-2.5 rounded-lg border font-mono text-xs font-bold inline-flex items-center justify-center cursor-pointer transition-all ${
+                          className={`min-w-[44px] min-h-[44px] sm:min-w-[38px] sm:min-h-[36px] px-2.5 rounded-lg border font-mono text-xs font-bold inline-flex items-center justify-center cursor-pointer transition-all ${
                             isSelected
                               ? 'bg-[#1D4ED8] border-[#1D4ED8] text-white shadow-[0_3px_10px_-3px_rgba(29,78,216,0.55)]'
                               : isUsedElsewhere
@@ -393,10 +393,13 @@ export const MockSignsPanel: React.FC<MockSignsPanelProps> = ({
                     {sign.imageUrl && (
                       <button
                         type="button"
-                        onClick={() => setZoomedSign(sign)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setZoomedSign(sign);
+                        }}
                         data-testid={`sign-zoom-btn-${letter}`}
                         aria-label={`Phóng to biển báo ${letter}: ${sign.signHeadline}`}
-                        className="min-h-[30px] px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-blue-50 hover:border-blue-300 hover:text-[#1D4ED8] text-slate-700 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors shrink-0 shadow-2xs"
+                        className="min-h-[38px] sm:min-h-[32px] px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-blue-50 hover:border-blue-300 hover:text-[#1D4ED8] text-slate-700 text-xs sm:text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors shrink-0 shadow-2xs"
                       >
                         <ZoomIn className="w-3.5 h-3.5 shrink-0" />
                         <span>Phóng to</span>
@@ -442,14 +445,14 @@ export const MockSignsPanel: React.FC<MockSignsPanelProps> = ({
       </div>
 
       {/* Bottom Part Navigation Footer */}
-      <div className="bg-white/95 backdrop-blur-md border border-white ring-1 ring-slate-200/80 rounded-2xl px-4 sm:px-5 py-3 shadow-[0_10px_24px_-16px_rgba(30,58,138,0.12)] flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-white/95 backdrop-blur-md border border-white ring-1 ring-slate-200/80 rounded-2xl px-3.5 sm:px-5 py-3 shadow-[0_10px_24px_-16px_rgba(30,58,138,0.12)] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
         <button
           type="button"
           onClick={onGoToPrevPart}
           data-testid="signs-prev-part-btn"
-          className="min-h-[42px] px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+          className="w-full sm:w-auto min-h-[44px] sm:min-h-[42px] px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer text-center"
         >
-          <ArrowLeft className="w-4 h-4" />
+          <ArrowLeft className="w-4 h-4 shrink-0" />
           <span>Về {prevPartLabel}</span>
         </button>
 
@@ -461,10 +464,10 @@ export const MockSignsPanel: React.FC<MockSignsPanelProps> = ({
           type="button"
           onClick={onGoToNextPart}
           data-testid="signs-next-part-btn"
-          className="btn-3d btn-3d-blue min-h-[42px] px-5 py-2 rounded-xl text-white text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+          className="btn-3d btn-3d-blue w-full sm:w-auto min-h-[44px] sm:min-h-[42px] px-4 sm:px-5 py-2 rounded-xl text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer text-center"
         >
           <span>Sang {nextPartLabel}</span>
-          <ArrowRight className="w-4 h-4" />
+          <ArrowRight className="w-4 h-4 shrink-0" />
         </button>
       </div>
 

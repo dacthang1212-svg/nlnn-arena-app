@@ -9,6 +9,7 @@ import {
 } from '../../types/game';
 import { FloatingPopupSpec, isComboFireActive } from '../../game/animations';
 import { calculateSpeedQuizScore, formatPromptForSpeech, shuffleArray } from '../../game/engine';
+import { resolveBlankSlotValues, splitPromptByBlanks } from '../../game/blankRenderer';
 import { playCorrectSfx, playWrongSfx, speakEnglish, stopSpeech } from '../../game/sound';
 import { FloatingPopupLayer } from '../FloatingPopupLayer';
 import { GameHud } from '../GameHud';
@@ -217,7 +218,11 @@ export const SpeedQuizGame: React.FC<SpeedQuizGameProps> = ({
   if (!currentQuestion) return null;
 
   const isUrgent = timeLeft <= 3.5;
-  const promptParts = currentQuestion.prompt.split('_____');
+  const promptParts = splitPromptByBlanks(currentQuestion.prompt);
+  const blankCount = Math.max(0, promptParts.length - 1);
+  const blankSlotValues = feedback
+    ? resolveBlankSlotValues(currentQuestion.options[currentQuestion.answerIndex], blankCount)
+    : resolveBlankSlotValues(null, blankCount);
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F6F8FB]">
@@ -319,20 +324,17 @@ export const SpeedQuizGame: React.FC<SpeedQuizGameProps> = ({
             }
           />
           <div className="flex items-start justify-between gap-3 mb-6">
-            <h2 className="font-display text-xl sm:text-2xl font-bold text-slate-900 leading-snug text-balance">
-              {promptParts.length > 1 ? (
+            <h2 className="font-display text-lg sm:text-2xl font-bold text-slate-900 leading-snug text-balance break-words">
+              {blankCount > 0 ? (
                 promptParts.map((part, pIdx) => {
-                  const answerSegments = currentQuestion.options[currentQuestion.answerIndex]
-                    .split('/')
-                    .map((s) => s.trim());
-                  const filledValue =
-                    answerSegments[pIdx] ?? currentQuestion.options[currentQuestion.answerIndex];
+                  const filledValue = blankSlotValues[pIdx] ?? null;
                   return (
                     <React.Fragment key={pIdx}>
                       {part}
-                      {pIdx < promptParts.length - 1 && (
+                      {pIdx < blankCount && (
                         <span
-                          className={`inline-block px-2.5 py-0.5 mx-1 rounded-md border-b-2 font-mono text-base sm:text-xl align-baseline ${
+                          data-blank-slot={pIdx}
+                          className={`inline-block max-w-full break-words px-2 sm:px-2.5 py-0.5 mx-0.5 sm:mx-1 rounded-md border-b-2 font-mono text-[15px] sm:text-xl align-baseline ${
                             feedback?.status === 'correct'
                               ? 'bg-emerald-50 border-emerald-600 text-emerald-800'
                               : feedback
@@ -340,7 +342,7 @@ export const SpeedQuizGame: React.FC<SpeedQuizGameProps> = ({
                               : 'bg-blue-50 border-blue-500 text-blue-700'
                           }`}
                         >
-                          {feedback ? filledValue : '______'}
+                          {filledValue ?? '______'}
                         </span>
                       )}
                     </React.Fragment>

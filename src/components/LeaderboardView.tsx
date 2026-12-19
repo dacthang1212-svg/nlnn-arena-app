@@ -1,5 +1,16 @@
 import React, { useMemo, useState } from 'react';
-import { Award, Clock, Flame, Medal, Pencil, Trophy } from 'lucide-react';
+import {
+  Award,
+  CalendarClock,
+  Clock,
+  Gamepad2,
+  HardDrive,
+  Medal,
+  Pencil,
+  Play,
+  Target,
+  Trophy,
+} from 'lucide-react';
 import {
   ExamLevel,
   LeaderboardEntry,
@@ -7,8 +18,11 @@ import {
   StudentProfile,
 } from '../types/game';
 import {
+  filterAndSortPersonalRecords,
   formatDurationShort,
+  formatRecordDateTime,
   getDisplayName,
+  isRealPersonalRecord,
   MODE_DISPLAY_LABELS,
 } from '../game/profile';
 
@@ -16,177 +30,55 @@ interface LeaderboardViewProps {
   studentProfile: StudentProfile;
   userEntries: LeaderboardEntry[];
   onStartMode: (mode: MiniGameId) => void;
+  onReturnLobby: () => void;
   onOpenEditName: () => void;
 }
 
-type LeaderboardTab = 'all' | 'mockExam' | 'survival' | 'speedQuiz' | 'bossBattle';
+type RecordModeTab = 'all' | MiniGameId;
 type LevelFilter = 'ALL' | ExamLevel;
 
-interface RankedRow extends LeaderboardEntry {
-  subtitle: string;
-}
-
-const PEER_RECORDS: RankedRow[] = [
-  {
-    id: 'peer-mock-a2-1',
-    studentName: 'Nguyễn Minh Anh',
-    subtitle: 'K65 · Công nghệ thông tin',
-    mode: 'mockExam',
-    level: 'A2',
-    score: 940,
-    examScore10: 9.4,
-    accuracy: 94,
-    durationSec: 2140,
-    completedAt: Date.now() - 86400_000 * 2,
-  },
-  {
-    id: 'peer-mock-a1-2',
-    studentName: 'Lê Thảo Vy',
-    subtitle: 'K66 · Quản trị kinh doanh',
-    mode: 'mockExam',
-    level: 'A1',
-    score: 880,
-    examScore10: 8.8,
-    accuracy: 88,
-    durationSec: 1890,
-    completedAt: Date.now() - 86400_000 * 3,
-  },
-  {
-    id: 'peer-mock-a2-3',
-    studentName: 'Trần Hoàng Nam',
-    subtitle: 'K65 · Kinh tế quốc tế',
-    mode: 'mockExam',
-    level: 'A2',
-    score: 840,
-    examScore10: 8.4,
-    accuracy: 84,
-    durationSec: 2410,
-    completedAt: Date.now() - 86400_000 * 4,
-  },
-  {
-    id: 'peer-surv-a2-1',
-    studentName: 'Nguyễn Minh Anh',
-    subtitle: 'K65 · Công nghệ thông tin',
-    mode: 'survival',
-    level: 'A2',
-    score: 4120,
-    accuracy: 93,
-    durationSec: 345,
-    completedAt: Date.now() - 86400_000 * 1,
-  },
-  {
-    id: 'peer-surv-a1-2',
-    studentName: 'Phạm Gia Huy',
-    subtitle: 'K65 · Điện – Điện tử',
-    mode: 'survival',
-    level: 'A1',
-    score: 2980,
-    accuracy: 87,
-    durationSec: 268,
-    completedAt: Date.now() - 86400_000 * 2,
-  },
-  {
-    id: 'peer-speed-a2-1',
-    studentName: 'Trần Hoàng Nam',
-    subtitle: 'K65 · Kinh tế quốc tế',
-    mode: 'speedQuiz',
-    level: 'A2',
-    score: 2650,
-    accuracy: 93,
-    durationSec: 88,
-    completedAt: Date.now() - 86400_000 * 1,
-  },
-  {
-    id: 'peer-speed-a1-2',
-    studentName: 'Đỗ Ngọc Hân',
-    subtitle: 'K66 · Kế toán kiểm toán',
-    mode: 'speedQuiz',
-    level: 'A1',
-    score: 2210,
-    accuracy: 87,
-    durationSec: 96,
-    completedAt: Date.now() - 86400_000 * 3,
-  },
-  {
-    id: 'peer-boss-a1-1',
-    studentName: 'Vũ Đức Mạnh',
-    subtitle: 'K67 · Cơ khí chế tạo',
-    mode: 'bossBattle',
-    level: 'A1',
-    score: 2150,
-    accuracy: 92,
-    durationSec: 68,
-    completedAt: Date.now() - 86400_000 * 2,
-  },
-  {
-    id: 'peer-boss-a2-2',
-    studentName: 'Lê Thảo Vy',
-    subtitle: 'K66 · Quản trị kinh doanh',
-    mode: 'bossBattle',
-    level: 'A2',
-    score: 2480,
-    accuracy: 88,
-    durationSec: 86,
-    completedAt: Date.now() - 86400_000 * 4,
-  },
+const MODE_TABS: { id: RecordModeTab; label: string }[] = [
+  { id: 'all', label: 'Tất cả chế độ' },
+  { id: 'mockExam', label: 'Thi thử (Thang 10)' },
+  { id: 'survival', label: 'Sinh tồn' },
+  { id: 'speedQuiz', label: 'Đố vui tốc độ' },
+  { id: 'bossBattle', label: 'Đấu trí Boss' },
+  { id: 'fastMatch', label: 'Nối cặp nhanh' },
+  { id: 'scramble', label: 'Xếp câu' },
 ];
-
-function formatDateCompact(ts: number): string {
-  try {
-    return new Intl.DateTimeFormat('vi-VN', {
-      day: '2-digit',
-      month: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-    }).format(new Date(ts));
-  } catch {
-    return 'Vừa xong';
-  }
-}
 
 export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
   studentProfile,
   userEntries,
   onStartMode,
+  onReturnLobby,
   onOpenEditName,
 }) => {
-  const [boardTab, setBoardTab] = useState<LeaderboardTab>('all');
+  const [boardTab, setBoardTab] = useState<RecordModeTab>('all');
   const [levelFilter, setLevelFilter] = useState<LevelFilter>('ALL');
 
   const displayName = getDisplayName(studentProfile);
 
-  const rankedRows = useMemo<RankedRow[]>(() => {
-    const normalizedUserRows: RankedRow[] = userEntries.map((entry) => ({
-      ...entry,
-      studentName: displayName,
-      subtitle: `Sinh viên · ${formatDateCompact(entry.completedAt)}`,
-      isCurrentUser: true,
-    }));
+  const realUserEntries = useMemo(
+    () => userEntries.filter(isRealPersonalRecord),
+    [userEntries]
+  );
 
-    const combined: RankedRow[] = [...PEER_RECORDS, ...normalizedUserRows].filter((row) => {
-      if (levelFilter !== 'ALL' && row.level !== levelFilter) return false;
-      if (boardTab !== 'all' && row.mode !== boardTab) return false;
-      return true;
-    });
+  const personalRecords = useMemo(
+    () =>
+      filterAndSortPersonalRecords(realUserEntries, boardTab, levelFilter).map((entry) => ({
+        ...entry,
+        studentName: displayName,
+        isCurrentUser: true,
+      })),
+    [boardTab, displayName, levelFilter, realUserEntries]
+  );
 
-    combined.sort((a, b) => {
-      if (boardTab === 'mockExam') {
-        const aVal = a.examScore10 ?? a.score / 100;
-        const bVal = b.examScore10 ?? b.score / 100;
-        if (bVal !== aVal) return bVal - aVal;
-        return a.durationSec - b.durationSec;
-      }
-      if (b.score !== a.score) return b.score - a.score;
-      return a.durationSec - b.durationSec;
-    });
+  const hasAnyRecordsOverall = realUserEntries.length > 0;
+  const bestRecord = personalRecords[0] ?? null;
+  const topThree = personalRecords.length >= 2 ? personalRecords.slice(0, 3) : [];
 
-    return combined;
-  }, [boardTab, displayName, levelFilter, userEntries]);
-
-  const userBestRankIndex = rankedRows.findIndex((r) => r.isCurrentUser);
-  const topThree = rankedRows.slice(0, 3);
-
-  const formatMetric = (row: RankedRow) => {
+  const formatMetric = (row: LeaderboardEntry) => {
     if (row.mode === 'mockExam') {
       const s10 = row.examScore10 ?? Math.round((row.score / 100) * 10) / 10;
       return `${s10.toFixed(1)} / 10`;
@@ -194,43 +86,62 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
     return `${row.score.toLocaleString('vi-VN')} đ`;
   };
 
-  const quickLaunchMode: MiniGameId =
-    boardTab === 'mockExam'
-      ? 'mockExam'
-      : boardTab === 'speedQuiz'
-      ? 'speedQuiz'
-      : boardTab === 'bossBattle'
-      ? 'bossBattle'
-      : 'survival';
+  const formatAccuracy = (accuracy?: number) => {
+    if (typeof accuracy !== 'number' || !Number.isFinite(accuracy)) {
+      return '—';
+    }
+    return `${Math.round(accuracy)}%`;
+  };
+
+  const quickLaunchMode: MiniGameId = boardTab === 'all' ? 'bossBattle' : boardTab;
 
   return (
     <div className="flex-1 flex flex-col gap-5 sm:gap-6" data-testid="leaderboard-view">
+      {/* Header */}
       <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-        <div>
-          <h1 className="font-display text-2xl sm:text-[28px] font-extrabold tracking-tight text-slate-900 leading-tight">
-            Bảng xếp hạng sinh viên
-          </h1>
-          <p className="text-sm text-slate-500 mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1">
-            {userBestRankIndex >= 0 ? (
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="font-display text-2xl sm:text-[28px] font-extrabold tracking-tight text-slate-900 leading-tight">
+              Kỷ lục cá nhân
+            </h1>
+            <span
+              data-testid="local-storage-note"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100/90 border border-slate-200/80 text-[11.5px] font-medium text-slate-600"
+            >
+              <HardDrive className="w-3.5 h-3.5 text-[#1D4ED8] shrink-0" />
+              <span>Lưu cục bộ trên trình duyệt này</span>
+            </span>
+          </div>
+
+          <p className="text-sm text-slate-500 mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1">
+            {hasAnyRecordsOverall ? (
               <>
-                <span>Thành tích cao nhất của</span>
-                <strong className="text-slate-800">{displayName}:</strong>
-                <strong className="font-mono text-[#1D4ED8]">
-                  Hạng #{userBestRankIndex + 1}
+                <span>Thành tích của bạn</span>
+                <strong className="text-slate-800">({displayName})</strong>
+                <span>·</span>
+                <strong className="font-mono text-[#1D4ED8] tabular-nums">
+                  {realUserEntries.length} lượt chơi đã lưu
                 </strong>
-                <span>· Tự động lưu khi hoàn thành lượt chơi.</span>
+                {bestRecord && (
+                  <>
+                    <span>· Cao nhất bộ lọc này:</span>
+                    <strong className="font-mono text-slate-900 tabular-nums">
+                      {formatMetric(bestRecord)}
+                    </strong>
+                  </>
+                )}
               </>
             ) : (
               <>
-                <span>Đang hiển thị với tên</span>
-                <strong className="text-slate-800">{displayName}</strong>
-                <span>· Hoàn thành 1 lượt chơi để ghi danh lên bảng xếp hạng.</span>
+                <span>Thành tích của bạn</span>
+                <strong className="text-slate-800">({displayName})</strong>
+                <span>· Hoàn thành 1 lượt chơi để lưu kỷ lục đầu tiên.</span>
               </>
             )}
           </p>
         </div>
 
-        <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto shrink-0">
           <button
             type="button"
             onClick={onOpenEditName}
@@ -242,31 +153,23 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
 
           <button
             type="button"
-            onClick={() => onStartMode(quickLaunchMode)}
+            onClick={onReturnLobby}
             className="min-h-[40px] px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap"
           >
-            <Flame className="w-4 h-4 text-rose-400" />
-            <span>Chơi để ghi danh</span>
+            <Gamepad2 className="w-4 h-4 text-sky-300" />
+            <span>Chọn chế độ chơi</span>
           </button>
         </div>
       </header>
 
       {/* Filter Bar */}
-      <section className="bg-white border border-slate-200/90 rounded-2xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      <section className="bg-white/90 backdrop-blur-md border border-slate-200/90 rounded-2xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 shadow-xs">
         <div
           className="inline-flex flex-wrap p-1 bg-slate-100 rounded-xl gap-1"
           role="tablist"
-          aria-label="Lọc bảng xếp hạng theo chế độ chơi"
+          aria-label="Lọc kỷ lục cá nhân theo chế độ chơi"
         >
-          {(
-            [
-              { id: 'all', label: 'Tất cả chế độ' },
-              { id: 'mockExam', label: 'Thi thử (Thang 10)' },
-              { id: 'survival', label: 'Sinh tồn' },
-              { id: 'speedQuiz', label: 'Đố vui tốc độ' },
-              { id: 'bossBattle', label: 'Đấu trí Boss' },
-            ] as const
-          ).map((tab) => (
+          {MODE_TABS.map((tab) => (
             <button
               key={tab.id}
               type="button"
@@ -285,7 +188,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
         </div>
 
         <div
-          className="inline-flex p-1 bg-slate-100 rounded-xl gap-1 self-start lg:self-auto"
+          className="inline-flex p-1 bg-slate-100 rounded-xl gap-1 self-start lg:self-auto shrink-0"
           role="group"
           aria-label="Lọc bậc thi"
         >
@@ -307,169 +210,266 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
         </div>
       </section>
 
-      {/* Pinned Current Student Highlight Strip (immediately visible above table) */}
-      {userBestRankIndex >= 0 && (() => {
-        const bestEntry = rankedRows[userBestRankIndex];
-        return (
-          <section
-            data-testid="leaderboard-current-user-banner"
-            className="bg-blue-50/85 border border-blue-300 rounded-2xl px-4 py-3.5 flex flex-wrap items-center justify-between gap-3"
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <span className="font-mono text-sm font-extrabold text-[#1D4ED8] bg-white border border-blue-200 px-2.5 py-1 rounded-lg tabular-nums shrink-0">
-                #{userBestRankIndex + 1}
-              </span>
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="font-display font-bold text-slate-900 text-sm sm:text-base truncate">
-                    {bestEntry.studentName}
-                  </span>
-                  <span className="px-1.5 py-0.5 rounded bg-[#1D4ED8] text-white text-[10px] font-bold">
-                    Bạn
-                  </span>
+      {/* Empty State */}
+      {personalRecords.length === 0 ? (
+        <section
+          data-testid="personal-records-empty"
+          className="bg-white/90 backdrop-blur-md border border-slate-200/90 rounded-3xl px-6 py-12 sm:py-16 flex flex-col items-center justify-center text-center shadow-xs"
+        >
+          <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-blue-50 to-amber-50 border border-blue-100 flex items-center justify-center mb-4 shadow-xs">
+            <Trophy className="w-8 h-8 text-amber-500" />
+          </div>
+
+          <h2 className="font-display text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
+            {hasAnyRecordsOverall ? 'Chưa có kỷ lục ở bộ lọc này' : 'Chưa có kỷ lục nào'}
+          </h2>
+
+          <p className="text-sm text-slate-500 mt-2 max-w-md leading-relaxed">
+            {hasAnyRecordsOverall
+              ? 'Bạn chưa hoàn thành lượt chơi nào khớp với chế độ hoặc bậc thi đang chọn. Hãy thử đổi bộ lọc hoặc bắt đầu một lượt chơi mới.'
+              : 'Hoàn thành 1 lượt chơi để lưu thành tích đầu tiên của bạn. Mọi điểm số, độ chính xác và thời gian chơi sẽ được lưu cục bộ trên trình duyệt này.'}
+          </p>
+
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={onReturnLobby}
+              className="btn-3d btn-3d-blue min-h-[44px] px-5 py-2.5 rounded-xl text-white text-sm font-bold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+            >
+              <Gamepad2 className="w-4 h-4" />
+              <span>Quay lại chọn chế độ</span>
+            </button>
+
+            {boardTab !== 'all' ? (
+              <button
+                type="button"
+                onClick={() => onStartMode(quickLaunchMode)}
+                className="min-h-[44px] px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-sm font-semibold inline-flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap"
+              >
+                <Play className="w-4 h-4 text-[#1D4ED8]" />
+                <span>Chơi {MODE_DISPLAY_LABELS[boardTab]}</span>
+              </button>
+            ) : hasAnyRecordsOverall ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setBoardTab('all');
+                  setLevelFilter('ALL');
+                }}
+                className="min-h-[44px] px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-sm font-semibold inline-flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap"
+              >
+                <span>Xem tất cả kỷ lục</span>
+              </button>
+            ) : null}
+          </div>
+        </section>
+      ) : (
+        <>
+          {/* Personal Best Highlight Strip */}
+          {bestRecord && (
+            <section
+              data-testid="leaderboard-current-user-banner"
+              className="bg-blue-50/85 border border-blue-200 rounded-2xl px-4 sm:px-5 py-4 flex flex-wrap items-center justify-between gap-3"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-white border border-blue-200 flex items-center justify-center shrink-0">
+                  <Trophy className="w-5 h-5 text-amber-500" />
                 </div>
-                <div className="text-xs text-slate-600 truncate">
-                  {MODE_DISPLAY_LABELS[bestEntry.mode]} · Bậc {bestEntry.level} · Hoàn thành{' '}
-                  {formatDurationShort(bestEntry.durationSec)}
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-display font-bold text-slate-900 text-sm sm:text-base truncate">
+                      Thành tích cao nhất của {displayName}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-md bg-[#1D4ED8] text-white text-[10px] font-bold tracking-wide">
+                      KỶ LỤC #1
+                    </span>
+                  </div>
+                  <div className="text-xs text-slate-600 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <span>
+                      {MODE_DISPLAY_LABELS[bestRecord.mode]} · Bậc {bestRecord.level}
+                    </span>
+                    <span>· Chính xác {formatAccuracy(bestRecord.accuracy)}</span>
+                    <span>· {formatDurationShort(bestRecord.durationSec)}</span>
+                    <span>· {formatRecordDateTime(bestRecord.completedAt)}</span>
+                  </div>
                 </div>
               </div>
-            </div>
-            <div className="font-mono text-lg font-extrabold text-[#1D4ED8] tabular-nums">
-              {formatMetric(bestEntry)}
-            </div>
-          </section>
-        );
-      })()}
 
-      {/* Top 3 Podium Cards */}
-      {topThree.length > 0 && (
-        <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {topThree.map((entry, idx) => {
-            const rank = idx + 1;
-            const iconColor =
-              rank === 1 ? 'text-amber-500' : rank === 2 ? 'text-slate-400' : 'text-amber-700';
-            return (
-              <article
-                key={entry.id}
-                className={`rounded-2xl border p-5 flex flex-col justify-between gap-3 ${
-                  entry.isCurrentUser
-                    ? 'bg-blue-50/70 border-blue-400 ring-1 ring-blue-300/60'
-                    : 'bg-white border-slate-200/90'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-xs font-bold text-slate-500">
-                      HẠNG #{rank}
-                    </span>
-                    {entry.isCurrentUser && (
-                      <span className="px-2 py-0.5 rounded-md bg-[#1D4ED8] text-white text-[10px] font-bold">
-                        Bạn
-                      </span>
-                    )}
-                  </div>
-                  {rank === 1 ? (
-                    <Trophy className={`w-5 h-5 ${iconColor}`} />
-                  ) : rank === 2 ? (
-                    <Medal className={`w-5 h-5 ${iconColor}`} />
-                  ) : (
-                    <Award className={`w-5 h-5 ${iconColor}`} />
-                  )}
-                </div>
+              <div className="font-mono text-xl sm:text-2xl font-extrabold text-[#1D4ED8] tabular-nums shrink-0">
+                {formatMetric(bestRecord)}
+              </div>
+            </section>
+          )}
 
-                <div>
-                  <h2 className="font-display text-lg font-bold text-slate-900 leading-tight truncate">
-                    {entry.studentName}
-                  </h2>
-                  <p className="text-xs text-slate-500 mt-0.5 truncate">
-                    {MODE_DISPLAY_LABELS[entry.mode]} · Bậc {entry.level}
-                  </p>
-                </div>
-
-                <div className="pt-3 border-t border-slate-200/70 flex items-baseline justify-between gap-2">
-                  <span className="font-mono text-xl font-extrabold text-[#1D4ED8] tabular-nums">
-                    {formatMetric(entry)}
-                  </span>
-                  <span className="inline-flex items-center gap-1 text-xs font-mono text-slate-500 tabular-nums">
-                    <Clock className="w-3.5 h-3.5 text-slate-400" />
-                    {formatDurationShort(entry.durationSec)}
-                  </span>
-                </div>
-              </article>
-            );
-          })}
-        </section>
-      )}
-
-      {/* Full Ranked Table */}
-      <section className="bg-white border border-slate-200/90 rounded-2xl overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="bg-slate-50/80 border-b border-slate-200/80 text-xs text-slate-500 text-left">
-                <th className="py-3 px-4 font-semibold w-16">Hạng</th>
-                <th className="py-3 px-4 font-semibold">Sinh viên</th>
-                <th className="py-3 px-4 font-semibold">Chế độ chơi</th>
-                <th className="py-3 px-4 font-semibold">Bậc thi</th>
-                <th className="py-3 px-4 font-semibold text-right">Thời gian</th>
-                <th className="py-3 px-4 font-semibold text-right">Thành tích</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {rankedRows.map((row, idx) => (
-                <tr
-                  key={row.id}
-                  data-current-user={row.isCurrentUser ? 'true' : undefined}
-                  className={
-                    row.isCurrentUser
-                      ? 'bg-blue-50/85 ring-1 ring-inset ring-blue-300 font-semibold'
-                      : 'hover:bg-slate-50/70'
-                  }
-                >
-                  <td className="py-3 px-4 font-mono font-bold text-slate-700 tabular-nums">
-                    #{idx + 1}
-                  </td>
-                  <td className="py-3 px-4">
-                    <div className="flex items-center gap-2">
-                      <span className="text-slate-900 font-semibold">{row.studentName}</span>
-                      {row.isCurrentUser && (
-                        <span className="px-1.5 py-0.5 rounded bg-[#1D4ED8] text-white text-[10px] font-bold tracking-wide">
-                          Bạn
+          {/* Top 3 Personal Best Cards (shown when user has at least 2 records in filter) */}
+          {topThree.length >= 2 && (
+            <section
+              className={`grid grid-cols-1 gap-4 ${
+                topThree.length === 2 ? 'md:grid-cols-2' : 'md:grid-cols-3'
+              }`}
+            >
+              {topThree.map((entry, idx) => {
+                const rank = idx + 1;
+                const iconColor =
+                  rank === 1 ? 'text-amber-500' : rank === 2 ? 'text-slate-400' : 'text-amber-700';
+                return (
+                  <article
+                    key={entry.id}
+                    className={`rounded-2xl border p-5 flex flex-col justify-between gap-3 ${
+                      rank === 1
+                        ? 'bg-blue-50/60 border-blue-300 ring-1 ring-blue-200/70'
+                        : 'bg-white border-slate-200/90'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-xs font-bold text-slate-500">
+                          KỶ LỤC #{rank}
                         </span>
+                        <span
+                          className={`inline-flex items-center px-1.5 py-0.5 rounded font-mono text-[10.5px] font-bold border ${
+                            entry.level === 'A1'
+                              ? 'bg-blue-50 text-blue-700 border-blue-200'
+                              : 'bg-amber-50 text-amber-800 border-amber-200'
+                          }`}
+                        >
+                          Bậc {entry.level}
+                        </span>
+                      </div>
+                      {rank === 1 ? (
+                        <Trophy className={`w-5 h-5 ${iconColor}`} />
+                      ) : rank === 2 ? (
+                        <Medal className={`w-5 h-5 ${iconColor}`} />
+                      ) : (
+                        <Award className={`w-5 h-5 ${iconColor}`} />
                       )}
                     </div>
-                    <div className="text-xs text-slate-500 font-normal mt-0.5">
-                      {row.subtitle}
+
+                    <div>
+                      <h2 className="font-display text-base sm:text-lg font-bold text-slate-900 leading-tight truncate">
+                        {MODE_DISPLAY_LABELS[entry.mode]}
+                      </h2>
+                      <p className="text-xs text-slate-500 mt-1 flex items-center gap-1.5">
+                        <CalendarClock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <span>{formatRecordDateTime(entry.completedAt)}</span>
+                      </p>
                     </div>
-                  </td>
-                  <td className="py-3 px-4 text-xs sm:text-sm text-slate-700">
-                    {MODE_DISPLAY_LABELS[row.mode]}
-                  </td>
-                  <td className="py-3 px-4">
-                    <span
-                      className={`inline-flex items-center px-2 py-0.5 rounded-md font-mono text-xs font-bold border ${
-                        row.level === 'A1'
-                          ? 'bg-blue-50 text-blue-700 border-blue-200'
-                          : 'bg-amber-50 text-amber-800 border-amber-200'
-                      }`}
+
+                    <div className="pt-3 border-t border-slate-200/70 flex items-baseline justify-between gap-2">
+                      <span className="font-mono text-xl font-extrabold text-[#1D4ED8] tabular-nums">
+                        {formatMetric(entry)}
+                      </span>
+                      <div className="flex items-center gap-2.5 text-xs font-mono text-slate-500 tabular-nums">
+                        {typeof entry.accuracy === 'number' && (
+                          <span className="inline-flex items-center gap-1 text-emerald-700 font-semibold">
+                            <Target className="w-3.5 h-3.5 text-emerald-500" />
+                            {Math.round(entry.accuracy)}%
+                          </span>
+                        )}
+                        <span className="inline-flex items-center gap-1">
+                          <Clock className="w-3.5 h-3.5 text-slate-400" />
+                          {formatDurationShort(entry.durationSec)}
+                        </span>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </section>
+          )}
+
+          {/* Full Personal Records Table */}
+          <section
+            data-testid="personal-records-table"
+            className="bg-white border border-slate-200/90 rounded-2xl overflow-hidden shadow-xs"
+          >
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="bg-slate-50/85 border-b border-slate-200/80 text-xs text-slate-500 text-left">
+                    <th className="py-3 px-4 font-semibold w-14">#</th>
+                    <th className="py-3 px-4 font-semibold">Chế độ chơi</th>
+                    <th className="py-3 px-4 font-semibold">Bậc thi</th>
+                    <th className="py-3 px-4 font-semibold text-right">Độ chính xác</th>
+                    <th className="py-3 px-4 font-semibold text-right">Thời gian</th>
+                    <th className="py-3 px-4 font-semibold text-right">Ngày giờ chơi</th>
+                    <th className="py-3 px-4 font-semibold text-right">Thành tích</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {personalRecords.map((row, idx) => (
+                    <tr
+                      key={row.id}
+                      data-current-user="true"
+                      className={
+                        idx === 0
+                          ? 'bg-blue-50/65 font-semibold'
+                          : 'hover:bg-slate-50/75 transition-colors'
+                      }
                     >
-                      {row.level}
-                    </span>
-                  </td>
-                  <td className="py-3 px-4 text-right font-mono text-xs text-slate-600 tabular-nums whitespace-nowrap">
-                    {formatDurationShort(row.durationSec)}
-                  </td>
-                  <td className="py-3 px-4 text-right font-mono font-bold text-slate-900 tabular-nums whitespace-nowrap">
-                    <span className={row.isCurrentUser ? 'text-[#1D4ED8]' : ''}>
-                      {formatMetric(row)}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+                      <td className="py-3 px-4 font-mono font-bold text-slate-700 tabular-nums whitespace-nowrap">
+                        #{idx + 1}
+                      </td>
+                      <td className="py-3 px-4">
+                        <div className="flex items-center gap-2">
+                          <span className="text-slate-900 font-semibold whitespace-nowrap">
+                            {MODE_DISPLAY_LABELS[row.mode]}
+                          </span>
+                          {idx === 0 && (
+                            <span className="px-1.5 py-0.5 rounded bg-[#1D4ED8] text-white text-[10px] font-bold tracking-wide whitespace-nowrap">
+                              Cao nhất
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-xs text-slate-500 font-normal mt-0.5">
+                          {row.studentName}
+                        </div>
+                      </td>
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-md font-mono text-xs font-bold border ${
+                            row.level === 'A1'
+                              ? 'bg-blue-50 text-blue-700 border-blue-200'
+                              : 'bg-amber-50 text-amber-800 border-amber-200'
+                          }`}
+                        >
+                          {row.level}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 text-right font-mono text-xs tabular-nums whitespace-nowrap">
+                        {typeof row.accuracy === 'number' ? (
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-md font-semibold ${
+                              row.accuracy >= 80
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : row.accuracy >= 50
+                                ? 'bg-amber-50 text-amber-800'
+                                : 'bg-rose-50 text-rose-700'
+                            }`}
+                          >
+                            {Math.round(row.accuracy)}%
+                          </span>
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
+                      </td>
+                      <td className="py-3 px-4 text-right font-mono text-xs text-slate-600 tabular-nums whitespace-nowrap">
+                        {formatDurationShort(row.durationSec)}
+                      </td>
+                      <td className="py-3 px-4 text-right font-mono text-xs text-slate-500 tabular-nums whitespace-nowrap">
+                        {formatRecordDateTime(row.completedAt)}
+                      </td>
+                      <td className="py-3 px-4 text-right font-mono font-bold text-[#1D4ED8] tabular-nums whitespace-nowrap">
+                        {formatMetric(row)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </>
+      )}
     </div>
   );
 };
