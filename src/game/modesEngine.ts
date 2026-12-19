@@ -22,6 +22,16 @@ import {
   formatPromptForSpeech,
   shuffleArray,
 } from './engine';
+import {
+  buildSharedFiveOptions,
+  cleanCommPrompt,
+  selectCohesiveCommSet,
+} from './commMatching';
+import {
+  buildSharedFiveSignOptions,
+  cleanSignMeaning,
+  selectCohesiveSignSet,
+} from './signMatching';
 
 export type MockQuestionKind =
   | 'listening'
@@ -106,6 +116,8 @@ export interface MockExamQuestion {
   options?: string[];
   answerIndex?: number;
   signItem?: SignMatchItem;
+  /** Part II Reading 1 shared 5 shuffled Sign/Notice cards (A–E) */
+  signOptions?: SignMatchItem[];
   /** Part I Listening audio metadata */
   audioSetId?: string;
   audioTitle?: string;
@@ -153,7 +165,7 @@ export interface SurvivalQuestion {
   explanationVi: string;
 }
 
-const OPTION_LETTERS = ['A', 'B', 'C', 'D'] as const;
+const OPTION_LETTERS = ['A', 'B', 'C', 'D', 'E'] as const;
 
 export function roundScore2(value: number): number {
   return Math.round((value + Number.EPSILON) * 100) / 100;
@@ -323,19 +335,16 @@ export function generateMockExamPaper(
   const chosenReading3 = pickOneSet(reading3Pool, rng);
   const chosenReading4 = pickOneSet(reading4Pool, rng);
 
-  const selectedSigns = pickDistinctPromptItems(
-    levelSigns,
-    5,
-    (s) => `${s.signHeadline}|${s.meaningEn}`,
-    rng
-  );
+  const signSet = selectCohesiveSignSet(levelSigns, rng);
+  const selectedSigns = signSet.items;
 
   const mcqQuotas: Record<CognitiveLevel, number> = isA1
     ? { Nho: 7, Hieu: 7, VanDung: 6 }
     : { Nho: 15, Hieu: 5, VanDung: 10 };
   const selectedMcq = pickByCognitiveQuota(levelMcq, mcqQuotas, rng);
 
-  // Split A2 Communication cleanly into Part VI (Comm 1) & Part VII (Comm 2) when tagged by ID
+  // Split A2 Communication cleanly into Part VI (Comm 1) & Part VII (Comm 2)
+  // and select one cohesive 5-pair official PDF matching table per part
   const commPart6Pool = isA1
     ? levelComm
     : levelComm.filter((c) => c.id.includes('-comm-6-'));
@@ -343,33 +352,28 @@ export function generateMockExamPaper(
     ? []
     : levelComm.filter((c) => c.id.includes('-comm-7-'));
 
-  const selectedComm1 = pickDistinctPromptItems(
+  const commSet1 = selectCohesiveCommSet(
     commPart6Pool.length >= 5 ? commPart6Pool : levelComm,
-    5,
-    (c) => `${c.prompt}|${c.response}`,
     rng
   );
+  const selectedComm1 = commSet1.items;
 
-  const usedCommKeys = new Set(
-    selectedComm1.map((c) => normalizeText(`${c.prompt}|${c.response}`))
+  const usedCommPromptKeys = new Set(
+    selectedComm1.map((c) => normalizeText(c.prompt))
   );
-  const selectedComm2 = isA1
-    ? []
-    : pickDistinctPromptItems(
+  const commSet2 = isA1
+    ? { setKey: null, items: [] as CommMatchItem[] }
+    : selectCohesiveCommSet(
         commPart7Pool.length >= 5 ? commPart7Pool : levelComm,
-        5,
-        (c) => `${c.prompt}|${c.response}`,
         rng,
-        usedCommKeys
+        usedCommPromptKeys
       );
+  const selectedComm2 = commSet2.items;
 
   const scrambleQuotas: Record<CognitiveLevel, number> = isA1
     ? { Nho: 2, Hieu: 2, VanDung: 1 }
     : { Nho: 4, Hieu: 3, VanDung: 3 };
   const selectedScramble = pickByCognitiveQuota(levelScramble, scrambleQuotas, rng);
-
-  const allSignMeanings = levelSigns.map((s) => s.meaningEn);
-  const allCommResponses = levelComm.map((c) => c.response);
 
   const paper: MockExamQuestion[] = [];
   let idx = 0;
@@ -402,8 +406,11 @@ export function generateMockExamPaper(
   }
 
   // PART II. READING 1 - Biển báo (5 câu — 5 Hiểu — A1: 0.2đ, A2: 0.1đ)
-  for (const s of selectedSigns) {
-    const { options, answerIndex } = buildFourDistinctOptions(s.meaningEn, allSignMeanings, rng);
+  // Authentic 2-column matching table: 5 descriptions (Câu 6–10) matched to 5 shuffled notices (A–E)
+  const sharedSigns = buildSharedFiveSignOptions(selectedSigns, rng);
+  for (let i = 0; i < selectedSigns.length; i += 1) {
+    const s = selectedSigns[i];
+    const cleanPrompt = cleanSignMeaning(s.meaningEn);
     paper.push({
       index: idx++,
       id: `mock-p2-${s.id}`,
@@ -415,12 +422,13 @@ export function generateMockExamPaper(
       skillKey: 'reading',
       weight: isA1 ? 0.2 : 0.1,
       cognitive: s.cognitive,
-      topic: 'Đọc hiểu thông báo & biển báo gốc',
-      prompt: 'Chọn câu mô tả đúng nhất ý nghĩa của biển báo / thông báo sau:',
-      options,
-      answerIndex,
+      topic: 'Nối câu mô tả với biển báo / thông báo phù hợp (A–E)',
+      prompt: cleanPrompt,
+      options: [...sharedSigns.optionLabels],
+      signOptions: [...sharedSigns.signOptions],
+      answerIndex: sharedSigns.answerIndices[i],
       signItem: s,
-      spokenPrompt: `${s.signHeadline}. ${s.signSubtext}`,
+      spokenPrompt: cleanPrompt,
       spokenAnswer: s.spokenSentence,
       explanationVi: s.explanationVi,
     });
@@ -502,24 +510,28 @@ export function generateMockExamPaper(
   }
 
   // PART VI. COMMUNICATION 1 (5 câu: 5 Vận dụng — A1: 0.2đ, A2: 0.1đ)
-  for (const c of selectedComm1) {
-    const { options, answerIndex } = buildFourDistinctOptions(c.response, allCommResponses, rng);
-    const cleanPrompt = c.prompt.replace(/\s*\(Đề\s*\d+\)\s*$/i, '').trim();
+  // Authentic 2-column matching table: all 5 questions share the same 5 shuffled A–E answers
+  const sharedComm1 = buildSharedFiveOptions(selectedComm1, rng);
+  for (let i = 0; i < selectedComm1.length; i += 1) {
+    const c = selectedComm1[i];
+    const cleanPrompt = cleanCommPrompt(c.prompt);
     paper.push({
       index: idx++,
       id: `mock-p6-${c.id}`,
       kind: 'communication',
       partKey: 'part6',
       partNumber: 6,
-      partLabel: isA1 ? 'PART VI. COMMUNICATION 1 · Giao tiếp' : 'PART VI. COMMUNICATION 1 · Giao tiếp 1',
+      partLabel: isA1
+        ? 'PART VI. COMMUNICATION · Giao tiếp'
+        : 'PART VI. COMMUNICATION 1 · Giao tiếp 1',
       partShortTitle: isA1 ? 'Part VI · Giao tiếp' : 'Part VI · Giao tiếp 1',
       skillKey: 'communication',
       weight: isA1 ? 0.2 : 0.1,
       cognitive: c.cognitive,
-      topic: 'Phản xạ tình huống giao tiếp 1',
+      topic: isA1 ? 'Nối câu hỏi với câu trả lời phù hợp (A–E)' : 'Giao tiếp 1 · Nối cặp câu hỏi – đáp án (A–E)',
       prompt: cleanPrompt,
-      options,
-      answerIndex,
+      options: [...sharedComm1.options],
+      answerIndex: sharedComm1.answerIndices[i],
       spokenPrompt: cleanPrompt,
       spokenAnswer: c.spokenSentence,
       explanationVi: c.explanationVi,
@@ -528,9 +540,10 @@ export function generateMockExamPaper(
 
   // PART VII. COMMUNICATION 2 (A2 ONLY — 5 câu: 5 Vận dụng — 0.1đ)
   if (!isA1) {
-    for (const c of selectedComm2) {
-      const { options, answerIndex } = buildFourDistinctOptions(c.response, allCommResponses, rng);
-      const cleanPrompt = c.prompt.replace(/\s*\(Đề\s*\d+\)\s*$/i, '').trim();
+    const sharedComm2 = buildSharedFiveOptions(selectedComm2, rng);
+    for (let i = 0; i < selectedComm2.length; i += 1) {
+      const c = selectedComm2[i];
+      const cleanPrompt = cleanCommPrompt(c.prompt);
       paper.push({
         index: idx++,
         id: `mock-p7-${c.id}`,
@@ -542,10 +555,10 @@ export function generateMockExamPaper(
         skillKey: 'communication',
         weight: 0.1,
         cognitive: c.cognitive,
-        topic: 'Phản xạ tình huống giao tiếp 2',
+        topic: 'Giao tiếp 2 · Nối cặp câu hỏi – đáp án (A–E)',
         prompt: cleanPrompt,
-        options,
-        answerIndex,
+        options: [...sharedComm2.options],
+        answerIndex: sharedComm2.answerIndices[i],
         spokenPrompt: cleanPrompt,
         spokenAnswer: c.spokenSentence,
         explanationVi: c.explanationVi,
@@ -684,8 +697,12 @@ export function gradeMockExam(
       isCorrect = chosenIdx === correctIdx;
 
       const questionDisplay =
-        q.kind === 'signs' && q.signItem
-          ? `[Biển báo] ${q.signItem.signHeadline} — ${q.signItem.signSubtext}`
+        q.kind === 'signs'
+          ? q.signOptions && q.signOptions.length > 0
+            ? `[Biển báo] ${q.prompt}`
+            : q.signItem
+            ? `[Biển báo] ${q.signItem.signHeadline} — ${q.signItem.signSubtext}`
+            : q.prompt
           : q.kind === 'listening'
           ? `[Listening · ${q.audioTitle ?? 'Audio'}] ${q.prompt}`
           : q.kind === 'reading3' || q.kind === 'reading4'

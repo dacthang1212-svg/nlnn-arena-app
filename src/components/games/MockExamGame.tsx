@@ -53,7 +53,9 @@ import {
 } from '../../game/sound';
 import { SignBoardCard } from '../SignBoardCard';
 import { ListeningControlBar, MockListeningGroupedView } from './MockListeningPanel';
+import { MockSignsPanel } from './MockSignsPanel';
 import { MockReading4Panel } from './MockReading4Panel';
+import { MockCommunicationPanel } from './MockCommunicationPanel';
 
 interface MockExamGameProps {
   bank: QuestionBank;
@@ -75,7 +77,7 @@ interface MockExamGameProps {
   }) => void;
 }
 
-const OPTION_LETTERS = ['A', 'B', 'C', 'D'] as const;
+const OPTION_LETTERS = ['A', 'B', 'C', 'D', 'E'] as const;
 
 function createSeededRng(seedStr: string): () => number {
   let hash = 2166136261;
@@ -198,6 +200,12 @@ export const MockExamGame: React.FC<MockExamGameProps> = ({
   // Part I Listening structure: detect shared 1-passage audio vs independent per-question audio
   const part1Questions = useMemo(
     () => paper.filter((q) => q.kind === 'listening'),
+    [paper]
+  );
+
+  // Part II Reading 1 - Signs / Notices matching (Câu 6–10 on both A1 and A2)
+  const part2Questions = useMemo(
+    () => paper.filter((q) => q.kind === 'signs'),
     [paper]
   );
 
@@ -696,6 +704,24 @@ export const MockExamGame: React.FC<MockExamGameProps> = ({
     });
   }, []);
 
+  const scrollCommQuestionIntoView = useCallback((idx: number) => {
+    window.requestAnimationFrame(() => {
+      const row = document.getElementById(`comm-question-${idx}`);
+      if (row) {
+        row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    });
+  }, []);
+
+  const scrollSignQuestionIntoView = useCallback((idx: number) => {
+    window.requestAnimationFrame(() => {
+      const row = document.getElementById(`sign-question-${idx}`);
+      if (row) {
+        row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    });
+  }, []);
+
   const handleJumpToIndex = useCallback(
     (targetIdx: number) => {
       const clamped = Math.max(0, Math.min(paper.length - 1, targetIdx));
@@ -704,7 +730,13 @@ export const MockExamGame: React.FC<MockExamGameProps> = ({
         hasSharedListening &&
         currentQuestion?.kind === 'listening' &&
         targetQuestion?.kind === 'listening';
+      const stayingInPart2Signs =
+        currentQuestion?.kind === 'signs' && targetQuestion?.kind === 'signs';
       const enteringOrInPart5 = targetQuestion?.kind === 'reading4';
+      const stayingInSameCommPart =
+        currentQuestion?.kind === 'communication' &&
+        targetQuestion?.kind === 'communication' &&
+        currentQuestion?.partKey === targetQuestion?.partKey;
 
       if (!stayingInSharedPart1) {
         stopListeningAudio();
@@ -713,21 +745,36 @@ export const MockExamGame: React.FC<MockExamGameProps> = ({
 
       if (stayingInSharedPart1) {
         scrollListeningCardIntoView(clamped);
+      } else if (stayingInPart2Signs) {
+        scrollSignQuestionIntoView(clamped);
       } else if (enteringOrInPart5) {
         scrollReading4IntoView(clamped);
+      } else if (stayingInSameCommPart) {
+        scrollCommQuestionIntoView(clamped);
       }
     },
     [
       currentQuestion?.kind,
+      currentQuestion?.partKey,
       hasSharedListening,
       paper,
+      scrollCommQuestionIntoView,
       scrollListeningCardIntoView,
       scrollReading4IntoView,
+      scrollSignQuestionIntoView,
       stopListeningAudio,
     ]
   );
 
   const handleFocusPart1Question = useCallback((idx: number) => {
+    setCurrentIdx(idx);
+  }, []);
+
+  const handleFocusSignQuestion = useCallback((idx: number) => {
+    setCurrentIdx(idx);
+  }, []);
+
+  const handleFocusCommQuestion = useCallback((idx: number) => {
     setCurrentIdx(idx);
   }, []);
 
@@ -793,6 +840,7 @@ export const MockExamGame: React.FC<MockExamGameProps> = ({
         else if (key === 'b' || key === '2') handleSelectChoice(1);
         else if (key === 'c' || key === '3') handleSelectChoice(2);
         else if (key === 'd' || key === '4') handleSelectChoice(3);
+        else if (key === 'e' || key === '5') handleSelectChoice(4);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -830,9 +878,27 @@ export const MockExamGame: React.FC<MockExamGameProps> = ({
       )
     : null;
   const isGroupedPart1View = currentQuestion.kind === 'listening' && hasSharedListening;
+  const isPart2SignsView =
+    currentQuestion.kind === 'signs' &&
+    part2Questions.length > 0 &&
+    Boolean(part2Questions[0]?.signOptions && part2Questions[0].signOptions.length > 0);
   const isPart5View = currentQuestion.kind === 'reading4' && part5Questions.length > 0;
+  const activeCommQuestions =
+    currentQuestion.kind === 'communication'
+      ? paper.filter((q) => q.kind === 'communication' && q.partKey === currentQuestion.partKey)
+      : [];
+  const isCommPartView =
+    currentQuestion.kind === 'communication' && activeCommQuestions.length > 0;
+
   const firstPostListeningIndex = part1Questions.length;
   const nextPartShortTitle = paper[firstPostListeningIndex]?.partShortTitle ?? 'Part II · Biển báo';
+
+  const part2FirstIdx = part2Questions[0]?.index ?? 0;
+  const part2LastIdx = part2Questions[part2Questions.length - 1]?.index ?? 0;
+  const part2PrevIdx = Math.max(0, part2FirstIdx - 1);
+  const part2NextIdx = Math.min(paper.length - 1, part2LastIdx + 1);
+  const part2PrevLabel = paper[part2PrevIdx]?.partShortTitle ?? 'Part I · Listening';
+  const part2NextLabel = paper[part2NextIdx]?.partShortTitle ?? 'Part III · Ngữ pháp – Từ vựng';
 
   const part5FirstIdx = part5Questions[0]?.index ?? 0;
   const part5LastIdx = part5Questions[part5Questions.length - 1]?.index ?? 0;
@@ -840,6 +906,13 @@ export const MockExamGame: React.FC<MockExamGameProps> = ({
   const part5NextIdx = Math.min(paper.length - 1, part5LastIdx + 1);
   const part5PrevLabel = paper[part5PrevIdx]?.partShortTitle ?? 'Part IV · Reading 3';
   const part5NextLabel = paper[part5NextIdx]?.partShortTitle ?? 'Part VI · Giao tiếp';
+
+  const commFirstIdx = activeCommQuestions[0]?.index ?? 0;
+  const commLastIdx = activeCommQuestions[activeCommQuestions.length - 1]?.index ?? 0;
+  const commPrevIdx = Math.max(0, commFirstIdx - 1);
+  const commNextIdx = Math.min(paper.length - 1, commLastIdx + 1);
+  const commPrevLabel = paper[commPrevIdx]?.partShortTitle ?? 'Part trước';
+  const commNextLabel = paper[commNextIdx]?.partShortTitle ?? 'Part tiếp theo';
 
   // Detect active blank number (1..5) for fallback single-card cloze highlighting
   const activeBlankMatch =
@@ -969,10 +1042,10 @@ export const MockExamGame: React.FC<MockExamGameProps> = ({
         </div>
       </div>
 
-      {/* Main 2-column Exam Workspace (widened cleanly for Part V's sticky passage + 5-question split) */}
+      {/* Main 2-column Exam Workspace (widened cleanly for Part II, Part V & Part VI–VII 2-column splits) */}
       <main
         className={`flex-1 w-full mx-auto px-3 sm:px-6 py-4 grid grid-cols-1 gap-5 items-start ${
-          isPart5View
+          isPart2SignsView || isPart5View || isCommPartView
             ? 'max-w-[1400px] lg:grid-cols-[1fr_290px] xl:grid-cols-[1fr_300px]'
             : 'max-w-7xl lg:grid-cols-[1fr_330px]'
         }`}
@@ -994,6 +1067,21 @@ export const MockExamGame: React.FC<MockExamGameProps> = ({
             onChangeRate={handleChangeListeningRate}
             onProceedToNextPart={() => handleJumpToIndex(firstPostListeningIndex)}
           />
+        ) : isPart2SignsView ? (
+          <MockSignsPanel
+            questions={part2Questions}
+            activeQuestionIndex={currentIdx}
+            answers={answers}
+            flaggedIds={flaggedIds}
+            prevPartLabel={`${part2PrevLabel} (Câu ${part2PrevIdx + 1})`}
+            nextPartLabel={`${part2NextLabel} (Câu ${part2NextIdx + 1})`}
+            onFocusQuestion={handleFocusSignQuestion}
+            onSelectChoice={handleSelectChoiceForQuestion}
+            onToggleFlag={handleToggleFlagById}
+            onSpeakQuestion={handleSpeakQuestion}
+            onGoToPrevPart={() => handleJumpToIndex(part2PrevIdx)}
+            onGoToNextPart={() => handleJumpToIndex(part2NextIdx)}
+          />
         ) : isPart5View ? (
           <MockReading4Panel
             questions={part5Questions}
@@ -1011,6 +1099,21 @@ export const MockExamGame: React.FC<MockExamGameProps> = ({
             onGoToNextPart={() => handleJumpToIndex(part5NextIdx)}
             onGoPrevSingle={handleGoPrev}
             onGoNextSingle={handleGoNext}
+          />
+        ) : isCommPartView ? (
+          <MockCommunicationPanel
+            questions={activeCommQuestions}
+            activeQuestionIndex={currentIdx}
+            answers={answers}
+            flaggedIds={flaggedIds}
+            prevPartLabel={`${commPrevLabel} (Câu ${commPrevIdx + 1})`}
+            nextPartLabel={`${commNextLabel} (Câu ${commNextIdx + 1})`}
+            onFocusQuestion={handleFocusCommQuestion}
+            onSelectChoice={handleSelectChoiceForQuestion}
+            onToggleFlag={handleToggleFlagById}
+            onSpeakQuestion={handleSpeakQuestion}
+            onGoToPrevPart={() => handleJumpToIndex(commPrevIdx)}
+            onGoToNextPart={() => handleJumpToIndex(commNextIdx)}
           />
         ) : (
         /* Active Question Card (Independent Listening or Parts II–IV, VI–VIII) */

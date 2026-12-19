@@ -88,6 +88,23 @@ import {
   parseClozePassage,
   resolveClozeQuestionIndex,
 } from './clozeParser';
+import {
+  buildSharedFiveOptions,
+  COMM_OPTION_LETTERS,
+  computeAnswerPairings,
+  extractCommSetKey,
+  groupCommItemsBySet,
+  selectCohesiveCommSet,
+} from './commMatching';
+import {
+  buildSharedFiveSignOptions,
+  cleanSignMeaning,
+  computeSignPairings,
+  extractSignSetKey,
+  groupSignItemsBySet,
+  selectCohesiveSignSet,
+  SIGN_OPTION_LETTERS,
+} from './signMatching';
 
 test('default question bank matches official A1 and A2 2025 PDF exam matrices', () => {
   // Official A1 2025 PDF exam matrix counts (205 total)
@@ -404,7 +421,15 @@ test('MockExam generator builds exact official A1 (50q · 60m · 7 Parts) and A2
   for (const paper of [a1Paper, a2Paper]) {
     for (const q of paper) {
       if (q.kind !== 'scramble') {
-        assert.ok(q.options && q.options.length >= 2 && q.options.length <= 4, `Valid options on ${q.id}`);
+        const isFiveOptionMatching = q.kind === 'communication' || q.kind === 'signs';
+        const expectedMax = isFiveOptionMatching ? 5 : 4;
+        assert.ok(
+          q.options && q.options.length >= 2 && q.options.length <= expectedMax,
+          `Valid options on ${q.id}`
+        );
+        if (isFiveOptionMatching) {
+          assert.equal(q.options.length, 5, `Matching ${q.id} must have 5 shared A-E options`);
+        }
         assert.ok(
           typeof q.answerIndex === 'number' && q.answerIndex >= 0 && q.answerIndex < q.options.length,
           `Valid answerIndex on ${q.id}`
@@ -1062,6 +1087,202 @@ test('Part V Reading 4 cloze parser detects all blank formats, maps A1 (36-40) &
   assert.equal(resolveClozeQuestionIndex(5, a2Part5), 4);
   assert.equal(resolveClozeQuestionIndex(99, a2Part5), null);
 });
+
+test('Part VI & VII Communication matching tables draw cohesive official 5-pair PDF sets with shared A-E options, non-locking pairings, and exact grading', () => {
+  assert.deepEqual(COMM_OPTION_LETTERS, ['A', 'B', 'C', 'D', 'E']);
+
+  // 1. Verify set key extraction and all official sets in A1 (6 sets) & A2 (7 Part VI + 7 Part VII)
+  assert.equal(extractCommSetKey('a1-p6-d1-3'), 'a1-p6-d1');
+  assert.equal(extractCommSetKey('a2-pdf-comm-6-2-1'), 'a2-pdf-comm-6-2');
+  assert.equal(extractCommSetKey('a2-pdf-comm-7-5-4'), 'a2-pdf-comm-7-5');
+
+  const a1CommSets = groupCommItemsBySet(
+    DEFAULT_QUESTION_BANK.communication.filter((c) => c.level === 'A1')
+  );
+  const a2Part6Sets = groupCommItemsBySet(
+    DEFAULT_QUESTION_BANK.communication.filter((c) => c.level === 'A2' && c.id.includes('-comm-6-'))
+  );
+  const a2Part7Sets = groupCommItemsBySet(
+    DEFAULT_QUESTION_BANK.communication.filter((c) => c.level === 'A2' && c.id.includes('-comm-7-'))
+  );
+
+  assert.equal(a1CommSets.size, 6, 'Expected 6 cohesive A1 Part VI sets');
+  assert.equal(a2Part6Sets.size, 7, 'Expected 7 cohesive A2 Part VI sets');
+  assert.equal(a2Part7Sets.size, 7, 'Expected 7 cohesive A2 Part VII sets');
+
+  // Verify official A2 PDF sample pairs exist in cohesive sets
+  const a2Set1 = a2Part6Sets.get('a2-pdf-comm-6-1')!;
+  assert.equal(a2Set1[0].prompt, 'How did you travel?');
+  assert.equal(a2Set1[0].response, 'By car.');
+  const a2Set2 = a2Part6Sets.get('a2-pdf-comm-6-2')!;
+  assert.equal(a2Set2[0].prompt, 'When did you last go on holiday?');
+  assert.equal(a2Set2[0].response, 'Last year.');
+
+  for (const map of [a1CommSets, a2Part6Sets, a2Part7Sets]) {
+    for (const [setKey, list] of map.entries()) {
+      assert.equal(list.length, 5, `Set ${setKey} must have 5 items`);
+      const built = buildSharedFiveOptions(list);
+      assert.equal(built.options.length, 5);
+      assert.equal(new Set(built.answerIndices).size, 5, `Bijective 1-to-1 answers in ${setKey}`);
+    }
+  }
+
+  // 2. Generated A1 Part VI (Câu 41-45) & A2 Part VI (51-55) / Part VII (56-60) share identical 5-option tables
+  const a1Paper = generateMockExamPaper(DEFAULT_QUESTION_BANK, 'A1');
+  const a1Part6 = a1Paper.filter((q) => q.partKey === 'part6');
+  assert.deepEqual(a1Part6.map((q) => q.index + 1), [41, 42, 43, 44, 45]);
+  for (const q of a1Part6) {
+    assert.deepEqual(q.options, a1Part6[0].options, 'All 5 A1 Part VI questions share A-E options');
+    assert.equal(q.prompt.includes('(Đề'), false, 'Stripped (Đề N) tag from prompt');
+  }
+  assert.deepEqual(
+    [...a1Part6.map((q) => q.answerIndex)].sort((a, b) => (a ?? 0) - (b ?? 0)),
+    [0, 1, 2, 3, 4],
+    'A1 Part VI answers form a 1-to-1 permutation of A..E'
+  );
+
+  const a2Paper = generateMockExamPaper(DEFAULT_QUESTION_BANK, 'A2');
+  const a2Part6 = a2Paper.filter((q) => q.partKey === 'part6');
+  const a2Part7 = a2Paper.filter((q) => q.partKey === 'part7');
+  assert.deepEqual(a2Part6.map((q) => q.index + 1), [51, 52, 53, 54, 55]);
+  assert.deepEqual(a2Part7.map((q) => q.index + 1), [56, 57, 58, 59, 60]);
+  for (const group of [a2Part6, a2Part7]) {
+    for (const q of group) {
+      assert.deepEqual(q.options, group[0].options, `All 5 ${q.partKey} questions share A-E options`);
+      assert.equal(q.prompt.includes('(Đề'), false);
+    }
+    assert.deepEqual(
+      [...group.map((q) => q.answerIndex)].sort((a, b) => (a ?? 0) - (b ?? 0)),
+      [0, 1, 2, 3, 4]
+    );
+  }
+
+  // 3. computeAnswerPairings tracks single, duplicate, and reassigned pairings without locking
+  const pairingAnswers: Record<string, MockExamAnswer> = {
+    [a1Part6[0].id]: { kind: 'choice', chosenIndex: 1 }, // Câu 41 -> B
+    [a1Part6[1].id]: { kind: 'choice', chosenIndex: 4 }, // Câu 42 -> E
+    [a1Part6[2].id]: { kind: 'choice', chosenIndex: 1 }, // Câu 43 -> B (temporary duplicate allowed)
+  };
+  const pairings = computeAnswerPairings(a1Part6, pairingAnswers);
+  assert.deepEqual(pairings[0], []);
+  assert.deepEqual(pairings[1], [41, 43]);
+  assert.deepEqual(pairings[4], [42]);
+
+  // 4. Grading supports option letter E cleanly and preserves A1 (0.2đ) & A2 (0.1đ) weights
+  const qWithE = a1Part6.find((q) => q.answerIndex === 4)!;
+  const gradedE = gradeMockExam(a1Paper, {
+    [qWithE.id]: { kind: 'choice', chosenIndex: 4 },
+  });
+  const attemptE = gradedE.attempts.find((a) => a.id === qWithE.id)!;
+  assert.equal(attemptE.isCorrect, true);
+  assert.ok(attemptE.userAnswer.startsWith('E. '), `Expected "E. ..." format, got "${attemptE.userAnswer}"`);
+  assert.ok(attemptE.correctAnswer.startsWith('E. '));
+  assert.equal(gradedE.examScore10, 0.2);
+
+  // 5. selectCohesiveCommSet fallback works safely for custom banks without official set prefixes
+  const customPool = DEFAULT_QUESTION_BANK.communication.slice(0, 5).map((item, i) => ({
+    ...item,
+    id: `custom-comm-${i}`,
+  }));
+  const fallbackSelected = selectCohesiveCommSet(customPool);
+  assert.equal(fallbackSelected.items.length, 5);
+});
+
+test('Part II Reading 1 Sign matching tables draw cohesive official 5-pair sets with shared A-E notices, non-locking pairings, and exact A1/A2 grading', () => {
+  assert.deepEqual(SIGN_OPTION_LETTERS, ['A', 'B', 'C', 'D', 'E']);
+
+  // 1. Set key extraction & all 12 official sets (5 A1 sets + 7 A2 sets)
+  assert.equal(extractSignSetKey('a1-p2-d1-4'), 'a1-p2-d1');
+  assert.equal(extractSignSetKey('a2-pdf-sign-3-2'), 'a2-pdf-sign-3');
+  assert.equal(cleanSignMeaning('You can’t drive this way. (Đề 3)'), 'You can’t drive this way.');
+
+  const a1SignSets = groupSignItemsBySet(
+    DEFAULT_QUESTION_BANK.signs.filter((s) => s.level === 'A1')
+  );
+  const a2SignSets = groupSignItemsBySet(
+    DEFAULT_QUESTION_BANK.signs.filter((s) => s.level === 'A2')
+  );
+  assert.equal(a1SignSets.size, 5, 'Expected 5 cohesive A1 Part II sign sets');
+  assert.equal(a2SignSets.size, 7, 'Expected 7 cohesive A2 Part II sign sets');
+
+  for (const map of [a1SignSets, a2SignSets]) {
+    for (const [setKey, list] of map.entries()) {
+      assert.equal(list.length, 5, `Sign set ${setKey} must have 5 items`);
+      const built = buildSharedFiveSignOptions(list);
+      assert.equal(built.signOptions.length, 5);
+      assert.equal(built.optionLabels.length, 5);
+      assert.equal(new Set(built.optionLabels).size, 5, `Distinct sign option labels in ${setKey}`);
+      assert.equal(new Set(built.answerIndices).size, 5, `Bijective 1-to-1 sign answers in ${setKey}`);
+    }
+  }
+
+  // 2. Generated A1 & A2 Part II papers (Câu 6-10) share identical 5-sign A-E notices from 1 cohesive set
+  for (const level of ['A1', 'A2'] as const) {
+    const paper = generateMockExamPaper(DEFAULT_QUESTION_BANK, level);
+    const part2 = paper.filter((q) => q.partKey === 'part2');
+    assert.deepEqual(part2.map((q) => q.index + 1), [6, 7, 8, 9, 10]);
+    const expectedWeight = level === 'A1' ? 0.2 : 0.1;
+
+    const firstSignIds = part2[0].signOptions?.map((s) => s.id) ?? [];
+    assert.equal(firstSignIds.length, 5, `${level} Part II must expose 5 shared signOptions`);
+
+    const setKeys = new Set(part2.map((q) => extractSignSetKey(q.signItem?.id ?? '')));
+    assert.equal(setKeys.size, 1, `${level} Part II must draw all 5 signs from one cohesive official set`);
+
+    for (const q of part2) {
+      assert.equal(q.weight, expectedWeight);
+      assert.equal(q.skillKey, 'reading');
+      assert.equal(q.cognitive, 'Hieu');
+      assert.equal(q.prompt.includes('(Đề'), false, 'No raw (Đề N) suffix in prompt');
+      assert.deepEqual(
+        q.signOptions?.map((s) => s.id),
+        firstSignIds,
+        'All 5 Part II questions share identical A-E sign order'
+      );
+      assert.ok(q.signOptions?.[q.answerIndex ?? -1]?.imageUrl, 'Real original sign imageUrl preserved');
+    }
+    assert.deepEqual(
+      [...part2.map((q) => q.answerIndex)].sort((a, b) => (a ?? 0) - (b ?? 0)),
+      [0, 1, 2, 3, 4]
+    );
+  }
+
+  // 3. computeSignPairings tracks single, duplicate, and reassigned pairings without locking
+  const a1Paper = generateMockExamPaper(DEFAULT_QUESTION_BANK, 'A1');
+  const a1Part2 = a1Paper.filter((q) => q.partKey === 'part2');
+  const pairings = computeSignPairings(a1Part2, {
+    [a1Part2[0].id]: { kind: 'choice', chosenIndex: 2 }, // Câu 6 -> C
+    [a1Part2[1].id]: { kind: 'choice', chosenIndex: 0 }, // Câu 7 -> A
+    [a1Part2[2].id]: { kind: 'choice', chosenIndex: 2 }, // Câu 8 -> C (duplicate allowed)
+  });
+  assert.deepEqual(pairings[0], [7]);
+  assert.deepEqual(pairings[2], [6, 8]);
+  assert.deepEqual(pairings[4], []);
+
+  // 4. Grading supports A-E sign options cleanly on both A1 (0.2đ) and A2 (0.1đ)
+  const a2Paper = generateMockExamPaper(DEFAULT_QUESTION_BANK, 'A2');
+  const a2Part2 = a2Paper.filter((q) => q.partKey === 'part2');
+  const qE = a2Part2.find((q) => q.answerIndex === 4)!;
+  const graded = gradeMockExam(a2Paper, {
+    [qE.id]: { kind: 'choice', chosenIndex: 4 },
+  });
+  const attempt = graded.attempts.find((a) => a.id === qE.id)!;
+  assert.equal(attempt.isCorrect, true);
+  assert.ok(attempt.questionText.startsWith('[Biển báo] '));
+  assert.ok(attempt.userAnswer.startsWith('E. '));
+  assert.equal(graded.examScore10, 0.1);
+
+  // 5. Fallback works for custom text-only sign pools without set prefixes or imageUrl
+  const customSigns = DEFAULT_QUESTION_BANK.signs.slice(0, 5).map((s, i) => ({
+    ...s,
+    id: `custom-sign-${i}`,
+    imageUrl: undefined,
+  }));
+  const fallback = selectCohesiveSignSet(customSigns);
+  assert.equal(fallback.items.length, 5);
+});
+
+
 
 
 
