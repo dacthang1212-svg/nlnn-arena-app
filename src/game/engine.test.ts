@@ -69,6 +69,25 @@ import {
   isComboFireActive,
   shouldCelebrateWithConfetti,
 } from './animations';
+import {
+  advanceListeningSegmentOnEnd,
+  createInitialListeningState,
+  estimateSegmentDurationMs,
+  isSharedListeningPassage,
+  LISTENING_PLAYBACK_RATES,
+  setListeningRate,
+  splitListeningScript,
+  stepListeningSegment,
+  stopListeningPlayback,
+  toggleListeningPlayPause,
+} from './listeningPlayer';
+import { LISTENING_SETS, READING4_SETS } from '../data/mockExamPassages';
+import {
+  formatPart5PromptForDisplay,
+  getClozeFilledWord,
+  parseClozePassage,
+  resolveClozeQuestionIndex,
+} from './clozeParser';
 
 test('default question bank matches official A1 and A2 2025 PDF exam matrices', () => {
   // Official A1 2025 PDF exam matrix counts (205 total)
@@ -806,6 +825,244 @@ test('Animation & celebration rules enforce Combo Fire Aura >= 3, Confetti trigg
   assert.ok(combo3Popups.studentPopups.some((p) => p.tone === 'heal' && p.text.includes('HỒI PHỤC +15 HP')));
   assert.ok(combo3Popups.cardPopups.some((p) => p.tone === 'score' && p.text.includes('điểm')));
 });
+
+test('Part I Listening splitter and shared-passage detector handle all A1/A2 scripts cleanly', () => {
+  // 1. All 8 official A1 & A2 Listening sets split cleanly into >= 5 natural sentences
+  assert.equal(LISTENING_SETS.length, 8);
+  for (const set of LISTENING_SETS) {
+    const segments = splitListeningScript(set.audioScript);
+    assert.ok(
+      segments.length >= 5,
+      `Expected >= 5 sentence segments for ${set.id}, got ${segments.length}`
+    );
+    for (const seg of segments) {
+      assert.ok(seg.trim().length > 2, `Unexpected tiny segment in ${set.id}: "${seg}"`);
+    }
+  }
+
+  // 2. Abbreviations (a.m., Mr., Dr.), decimals, and newlines are handled without false splits
+  const sample =
+    'Mr. Nam wakes up at 6:30 a.m. every day!\nDoes Dr. Lan run 3.5 km? Yes, she does.';
+  const segs = splitListeningScript(sample);
+  assert.deepEqual(segs, [
+    'Mr. Nam wakes up at 6:30 a.m. every day!',
+    'Does Dr. Lan run 3.5 km?',
+    'Yes, she does.',
+  ]);
+
+  // 3. Generated A1 & A2 mock exams both detect shared 1-passage Part I Listening
+  const a1Part1 = generateMockExamPaper(DEFAULT_QUESTION_BANK, 'A1').filter(
+    (q) => q.kind === 'listening'
+  );
+  const a2Part1 = generateMockExamPaper(DEFAULT_QUESTION_BANK, 'A2').filter(
+    (q) => q.kind === 'listening'
+  );
+  assert.equal(isSharedListeningPassage(a1Part1), true);
+  assert.equal(isSharedListeningPassage(a2Part1), true);
+
+  // 4. Independent per-question scripts are detected as NOT shared
+  const distinctMock = a1Part1.map((q, idx) => ({
+    ...q,
+    audioSetId: `distinct-${idx}`,
+    audioScript: `Independent sentence number ${idx + 1}.`,
+  }));
+  assert.equal(isSharedListeningPassage(distinctMock), false);
+});
+
+test('Part I Listening state machine enforces 2-listen limit, pause/resume without reset, sentence jump, rate switch, and auto-stop', () => {
+  assert.deepEqual(LISTENING_PLAYBACK_RATES, [0.8, 1.0, 1.15]);
+
+  let st = createInitialListeningState(4, 2);
+  assert.equal(st.status, 'idle');
+  assert.equal(st.playsUsed, 0);
+  assert.equal(st.currentSegmentIndex, 0);
+  assert.equal(st.rate, 1.0);
+
+  // 1. Start Play 1/2
+  const started = toggleListeningPlayPause(st);
+  assert.equal(started.action, 'start');
+  st = started.nextState;
+  assert.equal(st.status, 'playing');
+  assert.equal(st.playsUsed, 1);
+  assert.equal(st.currentSegmentIndex, 0);
+
+  // 2. Jump forward 1 sentence while playing (0 -> 1) without consuming a play
+  const jumpedFwd = stepListeningSegment(st, 1);
+  assert.equal(jumpedFwd.shouldSpeak, true);
+  st = jumpedFwd.nextState;
+  assert.equal(st.currentSegmentIndex, 1);
+  assert.equal(st.playsUsed, 1);
+
+  // 3. Pause via button or [M] -> preserves segment index 1 and play count 1
+  const paused = toggleListeningPlayPause(st);
+  assert.equal(paused.action, 'pause');
+  st = paused.nextState;
+  assert.equal(st.status, 'paused');
+  assert.equal(st.currentSegmentIndex, 1);
+  assert.equal(st.playsUsed, 1);
+
+  // 4. Resume via button or [M] -> resumes at exact segment index 1 (NOT reset to 0) and play count stays 1
+  const resumed = toggleListeningPlayPause(st);
+  assert.equal(resumed.action, 'resume');
+  st = resumed.nextState;
+  assert.equal(st.status, 'playing');
+  assert.equal(st.currentSegmentIndex, 1);
+  assert.equal(st.playsUsed, 1);
+
+  // 5. Change playback rate while playing -> triggers respeak of current segment without resetting or consuming a play
+  const faster = setListeningRate(st, 1.15);
+  assert.equal(faster.shouldRespeak, true);
+  st = faster.nextState;
+  assert.equal(st.rate, 1.15);
+  assert.equal(st.currentSegmentIndex, 1);
+  assert.equal(st.playsUsed, 1);
+
+  // 6. Step backward 1 sentence (1 -> 0), clamp at 0
+  st = stepListeningSegment(st, -1).nextState;
+  assert.equal(st.currentSegmentIndex, 0);
+  const clampedLow = stepListeningSegment(st, -1);
+  assert.equal(clampedLow.shouldSpeak, false);
+  assert.equal(clampedLow.nextState.currentSegmentIndex, 0);
+
+  // 7. Auto-stop when leaving Part I or clicking Submit -> pauses cleanly and preserves playsUsed
+  st = stopListeningPlayback(st);
+  assert.equal(st.status, 'paused');
+  assert.equal(st.playsUsed, 1);
+
+  // 8. Finish pass 1 naturally -> returns to idle (segment 0) ready for pass 2/2
+  st = toggleListeningPlayPause(st).nextState; // resume
+  for (let i = 0; i < 3; i++) {
+    const adv = advanceListeningSegmentOnEnd(st);
+    assert.equal(adv.shouldSpeakNext, true);
+    st = adv.nextState;
+  }
+  assert.equal(st.currentSegmentIndex, 3);
+  const endPass1 = advanceListeningSegmentOnEnd(st);
+  assert.equal(endPass1.shouldSpeakNext, false);
+  st = endPass1.nextState;
+  assert.equal(st.status, 'idle');
+  assert.equal(st.playsUsed, 1);
+  assert.equal(st.currentSegmentIndex, 0);
+
+  // 9. Start pass 2/2 -> finish all 4 segments -> becomes exhausted & locked
+  const startPass2 = toggleListeningPlayPause(st);
+  assert.equal(startPass2.action, 'start');
+  st = startPass2.nextState;
+  assert.equal(st.playsUsed, 2);
+  assert.equal(st.status, 'playing');
+
+  // While on pass 2/2, pause/resume & step MUST still work
+  st = toggleListeningPlayPause(st).nextState;
+  assert.equal(st.status, 'paused');
+  st = stepListeningSegment(st, 1).nextState;
+  assert.equal(st.currentSegmentIndex, 1);
+  st = toggleListeningPlayPause(st).nextState;
+  assert.equal(st.status, 'playing');
+  assert.equal(st.playsUsed, 2);
+
+  // Advance remaining segments (1 -> 2 -> 3 -> exhausted)
+  st = advanceListeningSegmentOnEnd(st).nextState;
+  st = advanceListeningSegmentOnEnd(st).nextState;
+  const endPass2 = advanceListeningSegmentOnEnd(st);
+  assert.equal(endPass2.shouldSpeakNext, false);
+  st = endPass2.nextState;
+  assert.equal(st.status, 'exhausted');
+  assert.equal(st.playsUsed, 2);
+
+  // Further play or step attempts are no-ops
+  assert.equal(toggleListeningPlayPause(st).action, 'noop');
+  assert.equal(stepListeningSegment(st, -1).shouldSpeak, false);
+
+  // Fallback duration estimator scales inversely with rate
+  assert.ok(
+    estimateSegmentDurationMs('Hello, my name is Nam and I live in Hanoi.', 0.8) >
+      estimateSegmentDurationMs('Hello, my name is Nam and I live in Hanoi.', 1.15)
+  );
+});
+
+test('Part V Reading 4 cloze parser detects all blank formats, maps A1 (36-40) & A2 (46-50), resolves live answers, and safely falls back on non-cloze passages', () => {
+  const a1Paper = generateMockExamPaper(DEFAULT_QUESTION_BANK, 'A1');
+  const a1Part5 = a1Paper.filter((q) => q.kind === 'reading4');
+  assert.equal(a1Part5.length, 5);
+  assert.deepEqual(
+    a1Part5.map((q) => q.index + 1),
+    [36, 37, 38, 39, 40]
+  );
+
+  const a2Paper = generateMockExamPaper(DEFAULT_QUESTION_BANK, 'A2');
+  const a2Part5 = a2Paper.filter((q) => q.kind === 'reading4');
+  assert.equal(a2Part5.length, 5);
+  assert.deepEqual(
+    a2Part5.map((q) => q.index + 1),
+    [46, 47, 48, 49, 50]
+  );
+
+  // 1. Every single official A1 & A2 Reading 4 set (12 sets total) parses cleanly to 5 mapped blanks
+  assert.equal(READING4_SETS.length, 12);
+  for (const set of READING4_SETS) {
+    const targetQuestions = set.level === 'A1' ? a1Part5 : a2Part5;
+    const parsed = parseClozePassage(set.passage, targetQuestions);
+    assert.equal(parsed.hasBlanks, true, `Expected blanks in ${set.id}`);
+    assert.equal(parsed.blankCount, 5, `Expected 5 blanks in ${set.id}, got ${parsed.blankCount}`);
+
+    const blanks = parsed.paragraphs.flat().filter((t) => t.type === 'blank');
+    const expectedDisplayNums = set.level === 'A1' ? [36, 37, 38, 39, 40] : [46, 47, 48, 49, 50];
+    assert.deepEqual(
+      blanks.map((b) => (b.type === 'blank' ? b.displayNumber : -1)),
+      expectedDisplayNums,
+      `Expected exact exam display numbers for ${set.id}`
+    );
+  }
+
+  // 2. Multi-format blank detection: (36) ___, ___(37)___, [38], ____(39), (40) ____
+  const mixedPassage =
+    'Today is (36) ___ sunny. The sky looks ___(37)___ and [38] birds sing. We ____(39) happy (40) ____.';
+  const mixedParsed = parseClozePassage(mixedPassage, a1Part5);
+  assert.equal(mixedParsed.hasBlanks, true);
+  assert.equal(mixedParsed.blankCount, 5);
+  const mixedBlanks = mixedParsed.paragraphs.flat().filter((t) => t.type === 'blank');
+  assert.deepEqual(
+    mixedBlanks.map((b) => (b.type === 'blank' ? b.displayNumber : -1)),
+    [36, 37, 38, 39, 40]
+  );
+  // Ensure no stray underscores leaked into adjacent text tokens around ___(37)___
+  const allText = mixedParsed.paragraphs
+    .flat()
+    .filter((t) => t.type === 'text')
+    .map((t) => (t.type === 'text' ? t.text : ''))
+    .join('');
+  assert.equal(allText.includes('___'), false, 'No leftover blank underscores should leak');
+
+  // 3. Real-time answer resolution & live updates when switching options
+  const q36 = a1Part5[0];
+  assert.equal(getClozeFilledWord(q36, undefined), null);
+  assert.equal(
+    getClozeFilledWord(q36, { kind: 'choice', chosenIndex: 0 }),
+    q36.options![0]
+  );
+  assert.equal(
+    getClozeFilledWord(q36, { kind: 'choice', chosenIndex: 1 }),
+    q36.options![1]
+  );
+
+  // 4. Safe fallback when a Part V passage contains NO blanks (pure reading comprehension)
+  const plainPassage =
+    'Vietnam is famous for its hospitality and cuisine.\n\nMany visitors enjoy exploring Hanoi and Da Nang.';
+  const plainParsed = parseClozePassage(plainPassage, a1Part5);
+  assert.equal(plainParsed.hasBlanks, false);
+  assert.equal(plainParsed.blankCount, 0);
+  assert.equal(plainParsed.paragraphs.length, 2);
+
+  // 5. Prompt formatter replaces local (1) with actual exam number (36 / 46)
+  assert.equal(
+    formatPart5PromptForDisplay('Choose the best word for space (1): "I’m (1) _____ Australia."', 0, 36),
+    'Choose the best word for space (36): "I’m (36) _____ Australia."'
+  );
+  assert.equal(resolveClozeQuestionIndex(46, a2Part5), 0);
+  assert.equal(resolveClozeQuestionIndex(5, a2Part5), 4);
+  assert.equal(resolveClozeQuestionIndex(99, a2Part5), null);
+});
+
 
 
 

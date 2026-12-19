@@ -289,3 +289,71 @@ export function speakEnglish(
     options?.onEnd?.();
   }
 }
+
+export interface SpeakSegmentOptions {
+  rate?: number;
+  onStart?: () => void;
+  onEnd?: () => void;
+  onError?: (errorCode: string) => void;
+}
+
+/**
+ * Speaks a single English sentence segment with distinct lifecycle callbacks so a caller can
+ * distinguish normal completion (`onEnd`), intentional cancellation (`canceled`/`interrupted`),
+ * and missing-voice/synthesis errors (`onError`).
+ */
+export function speakEnglishSegment(text: string, options?: SpeakSegmentOptions): void {
+  const clean = text.trim();
+  if (!clean) {
+    options?.onEnd?.();
+    return;
+  }
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+    options?.onError?.('unsupported');
+    return;
+  }
+
+  try {
+    const synth = window.speechSynthesis;
+    synth.cancel();
+
+    const utterance = new SpeechSynthesisUtterance(clean);
+    utterance.lang = 'en-US';
+    utterance.rate = options?.rate ?? 1.0;
+    utterance.pitch = 1.0;
+
+    const voices = synth.getVoices();
+    const preferred =
+      voices.find((v) => v.lang === 'en-US' && /natural|google|samantha|aria|jenny/i.test(v.name)) ||
+      voices.find((v) => v.lang === 'en-US') ||
+      voices.find((v) => v.lang.startsWith('en-'));
+
+    if (preferred) {
+      utterance.voice = preferred;
+    }
+
+    let settled = false;
+    utterance.onstart = () => {
+      options?.onStart?.();
+    };
+    utterance.onend = () => {
+      if (settled) return;
+      settled = true;
+      options?.onEnd?.();
+    };
+    utterance.onerror = (event) => {
+      if (settled) return;
+      settled = true;
+      const errCode = event?.error || 'synthesis-error';
+      if (errCode === 'canceled' || errCode === 'interrupted') {
+        return;
+      }
+      options?.onError?.(errCode);
+    };
+
+    synth.speak(utterance);
+  } catch {
+    options?.onError?.('exception');
+  }
+}
+

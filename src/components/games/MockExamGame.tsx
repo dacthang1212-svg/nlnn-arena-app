@@ -6,12 +6,9 @@ import {
   CheckCircle2,
   Clock,
   Flag,
-  Headphones,
   Pause,
-  Play,
   RotateCcw,
   Send,
-  Square,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -34,8 +31,29 @@ import {
   MockExamAnswer,
   MockExamQuestion,
 } from '../../game/modesEngine';
-import { playClickSfx, playVictorySfx, speakEnglish, stopSpeech } from '../../game/sound';
+import {
+  advanceListeningSegmentOnEnd,
+  createInitialListeningState,
+  estimateSegmentDurationMs,
+  isSharedListeningPassage,
+  ListeningPlaybackRate,
+  ListeningPlayerState,
+  setListeningRate,
+  splitListeningScript,
+  stepListeningSegment,
+  stopListeningPlayback,
+  toggleListeningPlayPause,
+} from '../../game/listeningPlayer';
+import {
+  playClickSfx,
+  playVictorySfx,
+  speakEnglish,
+  speakEnglishSegment,
+  stopSpeech,
+} from '../../game/sound';
 import { SignBoardCard } from '../SignBoardCard';
+import { ListeningControlBar, MockListeningGroupedView } from './MockListeningPanel';
+import { MockReading4Panel } from './MockReading4Panel';
 
 interface MockExamGameProps {
   bank: QuestionBank;
@@ -177,14 +195,55 @@ export const MockExamGame: React.FC<MockExamGameProps> = ({
     return map;
   }, [paper]);
 
+  // Part I Listening structure: detect shared 1-passage audio vs independent per-question audio
+  const part1Questions = useMemo(
+    () => paper.filter((q) => q.kind === 'listening'),
+    [paper]
+  );
+
+  // Part V Reading 4 questions (Câu 36–40 on A1, Câu 46–50 on A2)
+  const part5Questions = useMemo(
+    () => paper.filter((q) => q.kind === 'reading4'),
+    [paper]
+  );
+
+  const hasSharedListening = useMemo(
+    () => isSharedListeningPassage(part1Questions),
+    [part1Questions]
+  );
+
+  // Pre-split audio scripts into sentence segments keyed by audioKey ('shared-part1' or question id)
+  const listeningSegmentsMap = useMemo(() => {
+    const map: Record<string, string[]> = {};
+    if (hasSharedListening && part1Questions[0]) {
+      const script = part1Questions[0].audioScript ?? part1Questions[0].spokenPrompt;
+      map['shared-part1'] = splitListeningScript(script);
+    } else {
+      for (const q of part1Questions) {
+        const script = q.audioScript ?? q.spokenPrompt;
+        map[q.id] = splitListeningScript(script);
+      }
+    }
+    return map;
+  }, [hasSharedListening, part1Questions]);
+
+  const initialListeningStates = useMemo(() => {
+    const map: Record<string, ListeningPlayerState> = {};
+    for (const [audioKey, segments] of Object.entries(listeningSegmentsMap)) {
+      map[audioKey] = createInitialListeningState(segments.length, MAX_LISTENING_PLAYS);
+    }
+    return map;
+  }, [listeningSegmentsMap]);
+
   const [currentIdx, setCurrentIdx] = useState(0);
   const [answers, setAnswers] = useState<Record<string, MockExamAnswer>>({});
   const [scrambleTileSelections, setScrambleTileSelections] = useState<Record<string, WordTile[]>>(
     {}
   );
   const [flaggedIds, setFlaggedIds] = useState<Record<string, boolean>>({});
-  const [listeningPlayCounts, setListeningPlayCounts] = useState<Record<string, number>>({});
-  const [isListeningPlaying, setIsListeningPlaying] = useState(false);
+  const [listeningStates, setListeningStates] = useState<Record<string, ListeningPlayerState>>(
+    () => initialListeningStates
+  );
   const [timeLeftSec, setTimeLeftSec] = useState(examSpec.durationSec);
   const [confirmOpen, setConfirmOpen] = useState(false);
 
@@ -192,28 +251,157 @@ export const MockExamGame: React.FC<MockExamGameProps> = ({
   const timeLeftRef = useRef<number>(examSpec.durationSec);
   const answersRef = useRef<Record<string, MockExamAnswer>>({});
   const finishedRef = useRef(false);
-  const listenFallbackTimerRef = useRef<number | null>(null);
+  const listeningStatesRef = useRef<Record<string, ListeningPlayerState>>(listeningStates);
+  const playTokenRef = useRef(0);
+  const segmentFallbackTimerRef = useRef<number | null>(null);
+  const startGuardTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     answersRef.current = answers;
   }, [answers]);
 
-  const stopListeningAudio = useCallback(() => {
-    if (listenFallbackTimerRef.current !== null) {
-      window.clearTimeout(listenFallbackTimerRef.current);
-      listenFallbackTimerRef.current = null;
+  useEffect(() => {
+    listeningStatesRef.current = listeningStates;
+  }, [listeningStates]);
+
+  // Reset listening states cleanly if paper changes
+  useEffect(() => {
+    listeningStatesRef.current = initialListeningStates;
+    setListeningStates(initialListeningStates);
+  }, [initialListeningStates]);
+
+  const clearAudioTimers = useCallback(() => {
+    if (segmentFallbackTimerRef.current !== null) {
+      window.clearTimeout(segmentFallbackTimerRef.current);
+      segmentFallbackTimerRef.current = null;
     }
-    stopSpeech();
-    setIsListeningPlaying(false);
+    if (startGuardTimerRef.current !== null) {
+      window.clearTimeout(startGuardTimerRef.current);
+      startGuardTimerRef.current = null;
+    }
   }, []);
+
+  const stopListeningAudio = useCallback(() => {
+    playTokenRef.current += 1;
+    clearAudioTimers();
+    stopSpeech();
+
+    const prevMap = listeningStatesRef.current;
+    let changed = false;
+    const nextMap: Record<string, ListeningPlayerState> = {};
+    for (const [key, st] of Object.entries(prevMap)) {
+      const stopped = stopListeningPlayback(st);
+      if (stopped !== st) changed = true;
+      nextMap[key] = stopped;
+    }
+    if (changed) {
+      listeningStatesRef.current = nextMap;
+      setListeningStates(nextMap);
+    }
+  }, [clearAudioTimers]);
+
+  useEffect(() => {
+    if (paused) {
+      stopListeningAudio();
+    }
+  }, [paused, stopListeningAudio]);
 
   useEffect(() => {
     return () => {
-      stopListeningAudio();
+      playTokenRef.current += 1;
+      clearAudioTimers();
+      stopSpeech();
     };
-  }, [stopListeningAudio]);
+  }, [clearAudioTimers]);
 
   const currentQuestion = paper[currentIdx];
+
+  const getAudioKeyForQuestion = useCallback(
+    (q: MockExamQuestion | undefined): string | null => {
+      if (!q || q.kind !== 'listening') return null;
+      return hasSharedListening ? 'shared-part1' : q.id;
+    },
+    [hasSharedListening]
+  );
+
+  const commitListeningState = useCallback(
+    (audioKey: string, nextState: ListeningPlayerState) => {
+      const updated = {
+        ...listeningStatesRef.current,
+        [audioKey]: nextState,
+      };
+      listeningStatesRef.current = updated;
+      setListeningStates(updated);
+    },
+    []
+  );
+
+  const speakListeningSegmentAt = useCallback(
+    (audioKey: string, segIdx: number, rate: ListeningPlaybackRate) => {
+      const segments = listeningSegmentsMap[audioKey] ?? [];
+      if (segments.length === 0 || segIdx < 0 || segIdx >= segments.length) {
+        return;
+      }
+
+      playTokenRef.current += 1;
+      const token = playTokenRef.current;
+      clearAudioTimers();
+
+      const handleSegmentCompleted = () => {
+        if (playTokenRef.current !== token) return;
+        clearAudioTimers();
+
+        const latest = listeningStatesRef.current[audioKey];
+        if (!latest || latest.status !== 'playing') return;
+
+        const { nextState, shouldSpeakNext } = advanceListeningSegmentOnEnd(latest);
+        commitListeningState(audioKey, nextState);
+
+        if (shouldSpeakNext) {
+          speakListeningSegmentAt(audioKey, nextState.currentSegmentIndex, nextState.rate);
+        }
+      };
+
+      const scheduleFallbackAdvance = () => {
+        if (playTokenRef.current !== token) return;
+        if (segmentFallbackTimerRef.current !== null) return;
+        const durationMs = estimateSegmentDurationMs(segments[segIdx], rate);
+        segmentFallbackTimerRef.current = window.setTimeout(() => {
+          segmentFallbackTimerRef.current = null;
+          handleSegmentCompleted();
+        }, durationMs);
+      };
+
+      // Guard timer: if headless/restricted browser speechSynthesis never fires onstart/onend
+      startGuardTimerRef.current = window.setTimeout(() => {
+        startGuardTimerRef.current = null;
+        scheduleFallbackAdvance();
+      }, 750);
+
+      speakEnglishSegment(segments[segIdx], {
+        rate,
+        onStart: () => {
+          if (playTokenRef.current !== token) return;
+          if (startGuardTimerRef.current !== null) {
+            window.clearTimeout(startGuardTimerRef.current);
+            startGuardTimerRef.current = null;
+          }
+        },
+        onEnd: () => {
+          handleSegmentCompleted();
+        },
+        onError: () => {
+          if (playTokenRef.current !== token) return;
+          if (startGuardTimerRef.current !== null) {
+            window.clearTimeout(startGuardTimerRef.current);
+            startGuardTimerRef.current = null;
+          }
+          scheduleFallbackAdvance();
+        },
+      });
+    },
+    [clearAudioTimers, commitListeningState, listeningSegmentsMap]
+  );
 
   const answeredCount = useMemo(() => {
     let count = 0;
@@ -295,18 +483,30 @@ export const MockExamGame: React.FC<MockExamGameProps> = ({
     return () => window.clearInterval(intervalId);
   }, [paused, submitExam]);
 
-  const handleSelectChoice = useCallback(
-    (optionIndex: number) => {
-      if (!currentQuestion || currentQuestion.kind === 'scramble') return;
-      const maxOpts = currentQuestion.options?.length ?? 0;
+  const handleSelectChoiceForQuestion = useCallback(
+    (question: MockExamQuestion, optionIndex: number) => {
+      if (question.kind === 'scramble') return;
+      const maxOpts = question.options?.length ?? 0;
       if (optionIndex < 0 || optionIndex >= maxOpts) return;
       playClickSfx(muted);
       setAnswers((prev) => ({
         ...prev,
-        [currentQuestion.id]: { kind: 'choice', chosenIndex: optionIndex },
+        [question.id]: { kind: 'choice', chosenIndex: optionIndex },
       }));
+      // Keep active focus synced on Part I without interrupting audio
+      if (question.index !== currentIdx) {
+        setCurrentIdx(question.index);
+      }
     },
-    [currentQuestion, muted]
+    [currentIdx, muted]
+  );
+
+  const handleSelectChoice = useCallback(
+    (optionIndex: number) => {
+      if (!currentQuestion) return;
+      handleSelectChoiceForQuestion(currentQuestion, optionIndex);
+    },
+    [currentQuestion, handleSelectChoiceForQuestion]
   );
 
   const handlePickScrambleTile = useCallback(
@@ -366,84 +566,202 @@ export const MockExamGame: React.FC<MockExamGameProps> = ({
     });
   }, [currentQuestion, muted]);
 
-  const handleToggleFlag = () => {
-    if (!currentQuestion) return;
+  const handleToggleFlagById = useCallback((questionId: string) => {
     setFlaggedIds((prev) => ({
       ...prev,
-      [currentQuestion.id]: !prev[currentQuestion.id],
+      [questionId]: !prev[questionId],
     }));
+  }, []);
+
+  const handleToggleFlag = () => {
+    if (!currentQuestion) return;
+    handleToggleFlagById(currentQuestion.id);
   };
 
-  const handlePlayListening = useCallback(() => {
-    if (!currentQuestion || currentQuestion.kind !== 'listening') return;
-    const used = listeningPlayCounts[currentQuestion.id] ?? 0;
-    if (used >= MAX_LISTENING_PLAYS) return;
+  const handleToggleListeningPlayPause = useCallback(() => {
+    const audioKey = getAudioKeyForQuestion(currentQuestion);
+    if (!audioKey) return;
 
-    if (isListeningPlaying) {
-      stopListeningAudio();
-      return;
+    const segments = listeningSegmentsMap[audioKey] ?? [];
+    const current =
+      listeningStatesRef.current[audioKey] ??
+      createInitialListeningState(segments.length, MAX_LISTENING_PLAYS);
+
+    const { nextState, action } = toggleListeningPlayPause(current);
+    commitListeningState(audioKey, nextState);
+
+    if (action === 'pause') {
+      playTokenRef.current += 1;
+      clearAudioTimers();
+      stopSpeech();
+    } else if (action === 'start' || action === 'resume') {
+      speakListeningSegmentAt(audioKey, nextState.currentSegmentIndex, nextState.rate);
     }
+  }, [
+    clearAudioTimers,
+    commitListeningState,
+    currentQuestion,
+    getAudioKeyForQuestion,
+    listeningSegmentsMap,
+    speakListeningSegmentAt,
+  ]);
 
-    setListeningPlayCounts((prev) => ({
-      ...prev,
-      [currentQuestion.id]: Math.min(MAX_LISTENING_PLAYS, (prev[currentQuestion.id] ?? 0) + 1),
-    }));
-    setIsListeningPlaying(true);
+  const handleStepListeningSegment = useCallback(
+    (delta: -1 | 1) => {
+      const audioKey = getAudioKeyForQuestion(currentQuestion);
+      if (!audioKey) return;
 
-    if (listenFallbackTimerRef.current !== null) {
-      window.clearTimeout(listenFallbackTimerRef.current);
-    }
-    // Fallback auto-reset if headless browser speechSynthesis never fires onend
-    listenFallbackTimerRef.current = window.setTimeout(() => {
-      setIsListeningPlaying(false);
-      listenFallbackTimerRef.current = null;
-    }, 35000);
+      const segments = listeningSegmentsMap[audioKey] ?? [];
+      const current =
+        listeningStatesRef.current[audioKey] ??
+        createInitialListeningState(segments.length, MAX_LISTENING_PLAYS);
 
-    speakEnglish(currentQuestion.audioScript ?? currentQuestion.spokenPrompt, false, true, {
-      rate: 0.9,
-      onStart: () => setIsListeningPlaying(true),
-      onEnd: () => {
-        if (listenFallbackTimerRef.current !== null) {
-          window.clearTimeout(listenFallbackTimerRef.current);
-          listenFallbackTimerRef.current = null;
-        }
-        setIsListeningPlaying(false);
-      },
-    });
-  }, [currentQuestion, isListeningPlaying, listeningPlayCounts, stopListeningAudio]);
+      const { nextState, shouldSpeak } = stepListeningSegment(current, delta);
+      if (nextState === current) return;
+
+      commitListeningState(audioKey, nextState);
+      if (shouldSpeak) {
+        speakListeningSegmentAt(audioKey, nextState.currentSegmentIndex, nextState.rate);
+      }
+    },
+    [
+      commitListeningState,
+      currentQuestion,
+      getAudioKeyForQuestion,
+      listeningSegmentsMap,
+      speakListeningSegmentAt,
+    ]
+  );
+
+  const handleChangeListeningRate = useCallback(
+    (rate: ListeningPlaybackRate) => {
+      const audioKey = getAudioKeyForQuestion(currentQuestion);
+      if (!audioKey) return;
+
+      const segments = listeningSegmentsMap[audioKey] ?? [];
+      const current =
+        listeningStatesRef.current[audioKey] ??
+        createInitialListeningState(segments.length, MAX_LISTENING_PLAYS);
+
+      const { nextState, shouldRespeak } = setListeningRate(current, rate);
+      if (nextState === current) return;
+
+      commitListeningState(audioKey, nextState);
+      if (shouldRespeak) {
+        speakListeningSegmentAt(audioKey, nextState.currentSegmentIndex, nextState.rate);
+      }
+    },
+    [
+      commitListeningState,
+      currentQuestion,
+      getAudioKeyForQuestion,
+      listeningSegmentsMap,
+      speakListeningSegmentAt,
+    ]
+  );
 
   const handleSpeakCurrent = useCallback(() => {
     if (!currentQuestion) return;
     if (currentQuestion.kind === 'listening') {
-      handlePlayListening();
+      handleToggleListeningPlayPause();
       return;
     }
     speakEnglish(currentQuestion.spokenPrompt, false, true);
-  }, [currentQuestion, handlePlayListening]);
+  }, [currentQuestion, handleToggleListeningPlayPause]);
+
+  const handleOpenSubmitConfirm = useCallback(() => {
+    stopListeningAudio();
+    setConfirmOpen(true);
+  }, [stopListeningAudio]);
+
+  const scrollListeningCardIntoView = useCallback((idx: number) => {
+    window.requestAnimationFrame(() => {
+      const el = document.getElementById(`listening-question-${idx}`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    });
+  }, []);
+
+  const scrollReading4IntoView = useCallback((idx: number) => {
+    window.requestAnimationFrame(() => {
+      const card = document.getElementById(`reading4-question-${idx}`);
+      if (card) {
+        card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+      const blankBtn = document.getElementById(`cloze-blank-btn-${idx}`);
+      if (blankBtn) {
+        blankBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    });
+  }, []);
 
   const handleJumpToIndex = useCallback(
     (targetIdx: number) => {
-      stopListeningAudio();
-      setCurrentIdx(Math.max(0, Math.min(paper.length - 1, targetIdx)));
+      const clamped = Math.max(0, Math.min(paper.length - 1, targetIdx));
+      const targetQuestion = paper[clamped];
+      const stayingInSharedPart1 =
+        hasSharedListening &&
+        currentQuestion?.kind === 'listening' &&
+        targetQuestion?.kind === 'listening';
+      const enteringOrInPart5 = targetQuestion?.kind === 'reading4';
+
+      if (!stayingInSharedPart1) {
+        stopListeningAudio();
+      }
+      setCurrentIdx(clamped);
+
+      if (stayingInSharedPart1) {
+        scrollListeningCardIntoView(clamped);
+      } else if (enteringOrInPart5) {
+        scrollReading4IntoView(clamped);
+      }
     },
-    [paper.length, stopListeningAudio]
+    [
+      currentQuestion?.kind,
+      hasSharedListening,
+      paper,
+      scrollListeningCardIntoView,
+      scrollReading4IntoView,
+      stopListeningAudio,
+    ]
   );
 
+  const handleFocusPart1Question = useCallback((idx: number) => {
+    setCurrentIdx(idx);
+  }, []);
+
+  const handleFocusPart5Question = useCallback((idx: number) => {
+    setCurrentIdx(idx);
+    window.requestAnimationFrame(() => {
+      const blankBtn = document.getElementById(`cloze-blank-btn-${idx}`);
+      if (blankBtn) {
+        blankBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    });
+  }, []);
+
+  const handleSelectPart5Blank = useCallback((idx: number) => {
+    setCurrentIdx(idx);
+  }, []);
+
+  const handleSpeakQuestion = useCallback((question: MockExamQuestion) => {
+    speakEnglish(question.spokenPrompt, false, true);
+  }, []);
+
   const handleGoNext = useCallback(() => {
-    stopListeningAudio();
     if (currentIdx + 1 < paper.length) {
-      setCurrentIdx((prev) => prev + 1);
+      handleJumpToIndex(currentIdx + 1);
     } else {
-      setConfirmOpen(true);
+      handleOpenSubmitConfirm();
     }
-  }, [currentIdx, paper.length, stopListeningAudio]);
+  }, [currentIdx, handleJumpToIndex, handleOpenSubmitConfirm, paper.length]);
 
   const handleGoPrev = useCallback(() => {
-    stopListeningAudio();
     if (currentIdx > 0) {
-      setCurrentIdx((prev) => prev - 1);
+      handleJumpToIndex(currentIdx - 1);
     }
-  }, [currentIdx, stopListeningAudio]);
+  }, [currentIdx, handleJumpToIndex]);
 
   // Keyboard shortcuts: A/B/C/D answer, M speak TTS (respects Listening 2-play limit), Enter next, Arrows navigate
   useEffect(() => {
@@ -503,13 +821,27 @@ export const MockExamGame: React.FC<MockExamGameProps> = ({
   const isWarning = timeLeftSec <= 600 && !isUrgent;
   const promptParts = currentQuestion.prompt.split('_____');
 
-  const listeningPlaysUsed = listeningPlayCounts[currentQuestion.id] ?? 0;
-  const listeningExhausted =
-    currentQuestion.kind === 'listening' &&
-    listeningPlaysUsed >= MAX_LISTENING_PLAYS &&
-    !isListeningPlaying;
+  const activeAudioKey = getAudioKeyForQuestion(currentQuestion);
+  const activeListeningState = activeAudioKey
+    ? listeningStates[activeAudioKey] ??
+      createInitialListeningState(
+        (listeningSegmentsMap[activeAudioKey] ?? []).length,
+        MAX_LISTENING_PLAYS
+      )
+    : null;
+  const isGroupedPart1View = currentQuestion.kind === 'listening' && hasSharedListening;
+  const isPart5View = currentQuestion.kind === 'reading4' && part5Questions.length > 0;
+  const firstPostListeningIndex = part1Questions.length;
+  const nextPartShortTitle = paper[firstPostListeningIndex]?.partShortTitle ?? 'Part II · Biển báo';
 
-  // Detect active blank number (1..5) for Part V Reading 4 cloze highlighting
+  const part5FirstIdx = part5Questions[0]?.index ?? 0;
+  const part5LastIdx = part5Questions[part5Questions.length - 1]?.index ?? 0;
+  const part5PrevIdx = Math.max(0, part5FirstIdx - 1);
+  const part5NextIdx = Math.min(paper.length - 1, part5LastIdx + 1);
+  const part5PrevLabel = paper[part5PrevIdx]?.partShortTitle ?? 'Part IV · Reading 3';
+  const part5NextLabel = paper[part5NextIdx]?.partShortTitle ?? 'Part VI · Giao tiếp';
+
+  // Detect active blank number (1..5) for fallback single-card cloze highlighting
   const activeBlankMatch =
     currentQuestion.kind === 'reading4' ? currentQuestion.prompt.match(/\((\d+)\)/) : null;
   const activeBlankNum = activeBlankMatch ? Number(activeBlankMatch[1]) : null;
@@ -580,7 +912,7 @@ export const MockExamGame: React.FC<MockExamGameProps> = ({
 
             <button
               type="button"
-              onClick={() => setConfirmOpen(true)}
+              onClick={handleOpenSubmitConfirm}
               data-testid="mock-exam-submit-open"
               className="btn-3d btn-3d-blue min-h-[40px] px-3.5 sm:px-4 py-2 rounded-xl text-white text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
@@ -637,9 +969,51 @@ export const MockExamGame: React.FC<MockExamGameProps> = ({
         </div>
       </div>
 
-      {/* Main 2-column Exam Workspace */}
-      <main className="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-6 py-4 grid grid-cols-1 lg:grid-cols-[1fr_330px] gap-5 items-start">
-        {/* Active Question Card */}
+      {/* Main 2-column Exam Workspace (widened cleanly for Part V's sticky passage + 5-question split) */}
+      <main
+        className={`flex-1 w-full mx-auto px-3 sm:px-6 py-4 grid grid-cols-1 gap-5 items-start ${
+          isPart5View
+            ? 'max-w-[1400px] lg:grid-cols-[1fr_290px] xl:grid-cols-[1fr_300px]'
+            : 'max-w-7xl lg:grid-cols-[1fr_330px]'
+        }`}
+      >
+        {isGroupedPart1View && activeListeningState ? (
+          <MockListeningGroupedView
+            questions={part1Questions}
+            activeQuestionIndex={currentIdx}
+            answers={answers}
+            flaggedIds={flaggedIds}
+            playerState={activeListeningState}
+            nextPartLabel={`${nextPartShortTitle} (Câu ${firstPostListeningIndex + 1})`}
+            onFocusQuestion={handleFocusPart1Question}
+            onSelectChoice={handleSelectChoiceForQuestion}
+            onToggleFlag={handleToggleFlagById}
+            onTogglePlayPause={handleToggleListeningPlayPause}
+            onPrevSegment={() => handleStepListeningSegment(-1)}
+            onNextSegment={() => handleStepListeningSegment(1)}
+            onChangeRate={handleChangeListeningRate}
+            onProceedToNextPart={() => handleJumpToIndex(firstPostListeningIndex)}
+          />
+        ) : isPart5View ? (
+          <MockReading4Panel
+            questions={part5Questions}
+            activeQuestionIndex={currentIdx}
+            answers={answers}
+            flaggedIds={flaggedIds}
+            prevPartLabel={`${part5PrevLabel} (Câu ${part5PrevIdx + 1})`}
+            nextPartLabel={`${part5NextLabel} (Câu ${part5NextIdx + 1})`}
+            onFocusQuestion={handleFocusPart5Question}
+            onSelectBlank={handleSelectPart5Blank}
+            onSelectChoice={handleSelectChoiceForQuestion}
+            onToggleFlag={handleToggleFlagById}
+            onSpeakQuestion={handleSpeakQuestion}
+            onGoToPrevPart={() => handleJumpToIndex(part5PrevIdx)}
+            onGoToNextPart={() => handleJumpToIndex(part5NextIdx)}
+            onGoPrevSingle={handleGoPrev}
+            onGoNextSingle={handleGoNext}
+          />
+        ) : (
+        /* Active Question Card (Independent Listening or Parts II–IV, VI–VIII) */
         <section
           className="bg-white/95 backdrop-blur-md border border-white ring-1 ring-slate-200/80 rounded-2xl p-5 sm:p-7 shadow-[0_14px_34px_-16px_rgba(30,58,138,0.14)] flex flex-col gap-5"
           data-testid="mock-exam-question-card"
@@ -691,102 +1065,19 @@ export const MockExamGame: React.FC<MockExamGameProps> = ({
             </div>
           </div>
 
-          {/* PART I: LISTENING AUDIO PLAYER (Max 2 listens per question) */}
-          {currentQuestion.kind === 'listening' && (
-            <div
-              data-testid="listening-audio-player"
-              className="rounded-2xl border border-blue-200/90 bg-gradient-to-br from-blue-50/90 via-white to-indigo-50/70 p-4 sm:p-5 space-y-3.5 shadow-2xs"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="flex items-start gap-3 min-w-0">
-                  <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#2563EB] to-[#1D4ED8] text-white flex items-center justify-center shadow-[0_8px_18px_-6px_rgba(29,78,216,0.5)] shrink-0">
-                    <Headphones className="w-5 h-5" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-[11px] font-bold uppercase tracking-wider text-[#1D4ED8]">
-                      Trình phát âm thanh · Part I Listening
-                    </div>
-                    <h3 className="font-display text-base sm:text-lg font-extrabold text-slate-900">
-                      {currentQuestion.audioTitle}
-                    </h3>
-                    <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
-                      {currentQuestion.audioContextVi}
-                    </p>
-                  </div>
-                </div>
-
-                <div
-                  data-testid="listening-play-counter"
-                  className={`px-3 py-1.5 rounded-xl border font-mono text-xs font-bold tabular-nums shrink-0 ${
-                    listeningExhausted
-                      ? 'bg-red-50 border-red-200 text-red-700'
-                      : 'bg-white border-blue-200 text-[#1D4ED8]'
-                  }`}
-                >
-                  Lượt nghe: {listeningPlaysUsed}/{MAX_LISTENING_PLAYS}
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-3 pt-1">
-                <button
-                  type="button"
-                  data-testid="listening-play-btn"
-                  disabled={listeningExhausted}
-                  onClick={handlePlayListening}
-                  className={`min-h-[44px] px-5 py-2.5 rounded-xl font-bold text-sm inline-flex items-center gap-2 transition-all whitespace-nowrap ${
-                    listeningExhausted
-                      ? 'bg-slate-200 text-slate-500 cursor-not-allowed'
-                      : isListeningPlaying
-                      ? 'bg-rose-600 hover:bg-rose-700 text-white shadow-sm cursor-pointer'
-                      : 'btn-3d btn-3d-blue text-white cursor-pointer'
-                  }`}
-                >
-                  {isListeningPlaying ? (
-                    <>
-                      <Square className="w-4 h-4 fill-current" />
-                      <span>Dừng phát âm thanh</span>
-                    </>
-                  ) : listeningExhausted ? (
-                    <>
-                      <VolumeX className="w-4 h-4" />
-                      <span>Đã hết 2 lượt nghe cho câu này</span>
-                    </>
-                  ) : (
-                    <>
-                      <Play className="w-4 h-4 fill-current" />
-                      <span>
-                        {listeningPlaysUsed === 0
-                          ? 'Phát bài nghe (Lần 1/2)'
-                          : 'Nghe lại lần cuối (Lần 2/2)'}
-                      </span>
-                    </>
-                  )}
-                </button>
-
-                {isListeningPlaying ? (
-                  <div className="inline-flex items-center gap-2 text-xs font-bold text-[#1D4ED8] bg-white px-3 py-2 rounded-xl border border-blue-200">
-                    <span className="flex items-end gap-0.5 h-3.5" aria-hidden="true">
-                      <span className="w-1 h-2 bg-[#2563EB] rounded-full animate-bounce" />
-                      <span
-                        className="w-1 h-3.5 bg-[#1D4ED8] rounded-full animate-bounce"
-                        style={{ animationDelay: '120ms' }}
-                      />
-                      <span
-                        className="w-1 h-2.5 bg-sky-500 rounded-full animate-bounce"
-                        style={{ animationDelay: '240ms' }}
-                      />
-                    </span>
-                    <span>Đang phát giọng đọc tiếng Anh chuẩn...</span>
-                  </div>
-                ) : (
-                  <span className="text-xs text-slate-500">
-                    {listeningExhausted
-                      ? 'Theo quy định phòng thi, mỗi câu chỉ được nghe tối đa 2 lần.'
-                      : 'Bấm nút phát hoặc phím [M] để nghe bài đọc (tối đa 2 lần/câu).'}
-                  </span>
-                )}
-              </div>
-            </div>
+          {/* Independent-per-question PART I LISTENING fallback */}
+          {currentQuestion.kind === 'listening' && activeListeningState && (
+            <ListeningControlBar
+              title={currentQuestion.audioTitle ?? `Câu ${currentIdx + 1} · Listening`}
+              contextVi={currentQuestion.audioContextVi}
+              playerState={activeListeningState}
+              sticky={false}
+              scopeLabel={`Đoạn nghe riêng cho Câu ${currentIdx + 1} · Tối đa 2 lượt`}
+              onTogglePlayPause={handleToggleListeningPlayPause}
+              onPrevSegment={() => handleStepListeningSegment(-1)}
+              onNextSegment={() => handleStepListeningSegment(1)}
+              onChangeRate={handleChangeListeningRate}
+            />
           )}
 
           {/* PART II: Original Extracted PDF Signboard */}
@@ -975,6 +1266,7 @@ export const MockExamGame: React.FC<MockExamGameProps> = ({
             </button>
           </div>
         </section>
+        )}
 
         {/* Right Dynamic Answer Sheet Panel (50q / 7 Parts for A1 · 70q / 8 Parts for A2) */}
         <aside
@@ -1051,7 +1343,7 @@ export const MockExamGame: React.FC<MockExamGameProps> = ({
 
           <button
             type="button"
-            onClick={() => setConfirmOpen(true)}
+            onClick={handleOpenSubmitConfirm}
             className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
           >
             <CheckCircle2 className="w-4 h-4 text-emerald-400" />
